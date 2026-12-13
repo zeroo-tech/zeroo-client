@@ -4,7 +4,7 @@
 
 提供强大的硬件解码和本地模型持续训练能力。
 
-![zeroo-tech 架构图](docs/assets/zeroo-client.jpeg)
+![zeroo-client 在整体架构中的位置（客户端层）](docs/assets/zeroo-client.svg)
 
 ---
 
