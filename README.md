@@ -4,7 +4,7 @@
 
 提供硬件解码和数据标注采集能力，让设备端图像识别算法得到持续迭代和优化。
 
-![zeroo-client 在整体架构中的位置（客户端层）](docs/assets/zeroo-client.svg)
+![zeroo-client 在整体架构中的位置（客户端层）](docs/assets/zeroo-client.jpeg)
 
 ---
 
