@@ -1,0 +1,33 @@
+--- a/libavformat/rtsp.c
++++ b/libavformat/rtsp.c
+@@ -332,7 +332,11 @@
+         par->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_MONO;
+         if (i > 0) {
+             par->sample_rate = i;
+-            avpriv_set_pts_info(st, 32, 1, par->sample_rate);
++            /* RTP timestamps are already unwrapped to 64-bit by rtpdec
++             * (finalize_packet/unwrapped_timestamp). Mark full width so the
++             * generic demuxer's 32-bit pts_wrap correction does not misfire on
++             * streams with different timebases (e.g. AAC audio after seek). */
++            avpriv_set_pts_info(st, 64, 1, par->sample_rate);
+             get_word_sep(buf, sizeof(buf), "/", &p);
+             i = atoi(buf);
+             if (i > 0)
+@@ -346,7 +350,7 @@
+     case AVMEDIA_TYPE_VIDEO:
+         av_log(s, AV_LOG_DEBUG, "video codec set to: %s\n", c_name);
+         if (i > 0)
+-            avpriv_set_pts_info(st, 32, 1, i);
++            avpriv_set_pts_info(st, 64, 1, i);
+         break;
+     default:
+         break;
+@@ -555,7 +559,7 @@
+                 ff_rtp_get_codec_info(st->codecpar, rtsp_st->sdp_payload_type);
+                 if (st->codecpar->codec_type == AVMEDIA_TYPE_AUDIO &&
+                     st->codecpar->sample_rate > 0)
+-                    avpriv_set_pts_info(st, 32, 1, st->codecpar->sample_rate);
++                    avpriv_set_pts_info(st, 64, 1, st->codecpar->sample_rate);
+                 /* Even static payload types may need a custom depacketizer */
+                 handler = ff_rtp_handler_find_by_id(
+                               rtsp_st->sdp_payload_type, st->codecpar->codec_type);

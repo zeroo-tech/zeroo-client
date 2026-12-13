@@ -1,0 +1,14 @@
+<!DOCTYPE RCC>
+<RCC version="1.0">
+    <qresource prefix="/resources">
+        <file>theme.qss</file>
+        <!-- QSS 图标用 PNG：QtGui 内置 PNG 解码；本机 Qt 自编未含 SVG 插件。 -->
+        <file>check.png</file>
+        <file>branch-closed.svg</file>
+        <file>branch-open.svg</file>
+        <file>chevron-down.png</file>
+        <!-- 监控设备图标：设备树里设备节点的图标（规范 Qt 走 SVG 图标引擎；
+             本机自编 Qt 无 SVG 插件时由 icons::device() 用等价矢量兜底绘制）。 -->
+        <file>device_ipc.svg</file>
+    </qresource>
+</RCC>
