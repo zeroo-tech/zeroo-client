@@ -79,6 +79,11 @@ if exist "%QT_BIN%\Qt5OpenGL.dll" copy /y "%QT_BIN%\Qt5OpenGL.dll" "%OUTBIN%" >n
 REM libmpv + its runtime dependency DLLs (ffmpeg, libass, ...).
 if exist "%MPV_SDK%\bin\x64" copy /y "%MPV_SDK%\bin\x64\*.dll" "%OUTBIN%" >nul
 
+REM user config: conf\zclient.ini -> zclient\ (copy only if missing, keep user edits).
+if not exist "%OUTBIN%\zclient.ini" (
+    copy /y "%ROOT%conf\zclient.ini" "%OUTBIN%\zclient.ini" >nul
+)
+
 popd >nul
 echo.
 echo Build OK. Run: "%OUTBIN%\zclient.exe"

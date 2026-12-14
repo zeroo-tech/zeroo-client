@@ -1,4 +1,5 @@
 #include "platform/platform_http_client.h"
+#include "platform/security.h"
 
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
@@ -61,7 +62,8 @@ QString PlatformHttpClient::md5Hex(const QString &text)
 
 void PlatformHttpClient::setBaseUrl(const QString &baseUrl)
 {
-    m_baseUrl = normalizeBaseUrl(baseUrl);
+    // 强制 HTTPS 开关开启时，http:// 地址自动升级（默认关闭，行为不变）。
+    m_baseUrl = normalizeBaseUrl(security::coerceHttps(baseUrl));
 }
 
 QNetworkReply *PlatformHttpClient::get(const QString &path, const QUrlQuery &query)

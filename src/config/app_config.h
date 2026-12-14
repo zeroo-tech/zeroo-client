@@ -1,0 +1,48 @@
+#ifndef ZP_APP_CONFIG_H
+#define ZP_APP_CONFIG_H
+
+#include <QString>
+
+namespace zp {
+
+// 用户配置文件 zclient.ini（放在 exe 同目录；不存在时用默认值并生成模板）。
+//
+// 目的：让普通用户通过“改配置文件”就能设置日志/水印/录制/安全，而不是像
+// 以前那样必须配 ZP_* 环境变量（那是给资深开发者的）。环境变量仍可覆盖，便于调试。
+class AppConfig {
+public:
+    static AppConfig &instance();
+
+    // 首次运行若不存在，写一份带注释的模板；返回最终使用的路径。
+    QString filePath() const;
+    void reload();
+
+    // [log]
+    bool    logEnabled() const;      // 是否写日志文件
+    QString logPath() const;         // 空=exe 目录下 zclient.log
+
+    // [security]  强制 HTTPS + 私有 CA（供 security.cpp 使用）
+    bool    forceHttps() const;
+    QString caFile() const;
+    void    setForceHttps(bool on);
+    void    setCaFile(const QString &path);
+
+    // [watermark]  屏显/烧录水印
+    bool    watermarkEnabled() const;
+    bool    watermarkShowUser() const;
+    bool    watermarkShowIp() const;
+    int     watermarkOpacity() const;     // 0..100
+    QString watermarkPosition() const;    // top-left / top-right / bottom-left / bottom-right
+
+    // [record]  MP4 录制
+    bool    recordEnabled() const;
+    QString recordDir() const;            // 空=exe 目录下 records
+    bool    recordUseRemux() const;       // true=无损 remux（快、无水印）；false=重编码（烧水印）
+
+private:
+    AppConfig();
+};
+
+} // namespace zp
+
+#endif // ZP_APP_CONFIG_H

@@ -5,6 +5,9 @@ SOURCES += \
     platform/platform_http_client.cpp \
     platform/web_platform_api.cpp \
     platform/mock_platform_api.cpp \
+    platform/security.cpp \
+    config/app_config.cpp \
+    config/watermark.cpp \
     player/media_factory.cpp \
     player/frame_grabber.cpp \
     player/shaders.cpp \
@@ -33,6 +36,9 @@ HEADERS += \
     platform/platform_http_client.h \
     platform/web_platform_api.h \
     platform/mock_platform_api.h \
+    platform/security.h \
+    config/app_config.h \
+    config/watermark.h \
     platform/api/zws_models.h \
     platform/api/zws_endpoints.h \
     player/media_player.h \

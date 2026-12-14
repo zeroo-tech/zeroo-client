@@ -6,6 +6,9 @@
 #include "platform/platform_api.h"
 #include "platform/web_platform_api.h"
 #include "platform/mock_platform_api.h"
+#include "platform/security.h"
+#include "config/app_config.h"
+#include "config/watermark.h"
 #include "player/media_player.h"
 
 #include <QApplication>
@@ -19,6 +22,7 @@
 #include <QDialog>
 #include <QDateTime>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QMutex>
 #include <QMutexLocker>
@@ -60,9 +64,19 @@ void fileMessageHandler(QtMsgType type, const QMessageLogContext &, const QStrin
 
 void installFileLogger()
 {
-    const QString path = qEnvironmentVariable("ZP_LOG");
-    if (path.isEmpty() || g_logFile) {
+    if (g_logFile) {
         return;
+    }
+    // 优先级：环境变量 ZP_LOG（开发调试）> zclient.ini 的 [log]。
+    QString path = qEnvironmentVariable("ZP_LOG");
+    if (path.isEmpty()) {
+        if (!zp::AppConfig::instance().logEnabled()) {
+            return;
+        }
+        path = zp::AppConfig::instance().logPath();
+        if (path.isEmpty()) {
+            path = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("zclient.log"));
+        }
     }
     // Leaked on purpose: the handler may still fire while Qt itself unwinds.
     g_logFile = new QFile(path);
@@ -191,6 +205,8 @@ private:
 
     void openPlayer()
     {
+        // 水印上下文：登录用户（IP 在渲染时取本机网卡）。须在建立播放器前设置。
+        zp::watermark::setUsername(m_session.username);
         m_player = new zp::PlayerWindow(m_api, m_session);
         connect(m_player, &zp::PlayerWindow::logoutRequested, this, [this]() {
             if (m_player) {
@@ -208,29 +224,6 @@ private:
             showLogin();
         });
         m_player->show();
-
-        // Dev: fill N demo tiles (for layout verification).
-        const QString fillCount = qEnvironmentVariable("ZP_FILL");
-        if (!fillCount.isEmpty()) {
-            const QString file = qEnvironmentVariable("ZP_FILE");
-            const QUrl url = file.isEmpty()
-                    ? QUrl(QStringLiteral("rtsp://127.0.0.1:8554/live/demo"))
-                    : QUrl::fromLocalFile(file);
-            const QString layout = qEnvironmentVariable("ZP_LAYOUT");
-            if (!layout.isEmpty()) {
-                m_player->setDemoLayout(layout.toInt());
-            }
-            m_player->fillDemo(url, fillCount.toInt());
-        }
-
-        // Command-line direct media target.
-        const QStringList args = m_app.arguments();
-        for (int i = 1; i < args.size(); ++i) {
-            if (!args.at(i).startsWith(QLatin1Char('-'))) {
-                m_player->openDirect(QUrl::fromUserInput(args.at(i)));
-                break;
-            }
-        }
 
         if (m_login) {
             m_login->deleteLater();
@@ -251,8 +244,6 @@ private:
 
 int main(int argc, char *argv[])
 {
-    installFileLogger();
-
     // High-DPI: laptops often run at 125%/150% scaling. Without this Qt renders
     // at 96 DPI and the OS bitmap-scales the whole window, which makes the
     // layout look squeezed/overlapping. Set the rounding policy to PassThrough
@@ -269,6 +260,8 @@ int main(int argc, char *argv[])
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("zclient"));
     app.setOrganizationName(QStringLiteral("zero"));
+    // 日志：从 zclient.ini 的 [log] 或 ZP_LOG 环境变量决定（需在 QApplication 之后）。
+    installFileLogger();
     // 改名迁移：旧版本应用名为 zero-player，QSettings 落在旧路径下。
     // 新应用名还没有任何配置时，把旧版的服务器地址/登录偏好整体复制过来，
     // 保证从 zero-player 升级到 zclient 不丢配置。
@@ -279,6 +272,18 @@ int main(int argc, char *argv[])
             const QStringList keys = legacy.allKeys();
             for (const QString &k : keys) cur.setValue(k, legacy.value(k));
             if (!keys.isEmpty()) cur.sync();
+        }
+    }
+    // 传输安全（默认关闭）：若配置了私有 CA 证书，加载进 Qt 默认信任链，
+    // 使内网自签 HTTPS 可用；未配置则沿用系统根证书。
+    {
+        QString sslErr;
+        if (!zp::security::installConfiguredCa(&sslErr)) {
+            qWarning("[security] %s", qPrintable(sslErr));
+        }
+        if (zp::security::forceHttps() && !zp::security::tlsAvailable()) {
+            qWarning("[security] 已开启强制 HTTPS，但当前 Qt 构建不支持 TLS（QT_NO_SSL），"
+                     "网络请求将失败；请使用带 OpenSSL 的 Qt 构建。");
         }
     }
     app.setWindowIcon(QIcon(zp::icons::appLogo(256)));

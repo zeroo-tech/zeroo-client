@@ -4,15 +4,18 @@
 #include "ui/theme.h"
 #include "ui/ui_kit.h"
 #include "app/SessionManager.h"
+#include "platform/security.h"
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPushButton>
 #include <QToolButton>
@@ -212,6 +215,31 @@ void LoginDialog::openServerSettings()
     form->addRow(tr("平台地址"), edit);
     form->addRow(tr("备注名称"), alias);
 
+    // 传输安全开关（默认关闭）：强制 HTTPS + 内网私有 CA（PEM）。
+    auto *https = new QCheckBox(tr("强制 HTTPS（安全传输）"), &dlg);
+    https->setChecked(security::forceHttps());
+
+    auto *caRow = new QWidget(&dlg);
+    auto *caLay = new QHBoxLayout(caRow);
+    caLay->setContentsMargins(0, 0, 0, 0);
+    caLay->setSpacing(6);
+    auto *caEdit = new QLineEdit(security::caFile(), caRow);
+    caEdit->setPlaceholderText(tr("私有 CA 证书路径（PEM，可选）"));
+    auto *caBrowse = new QToolButton(caRow);
+    caBrowse->setText(tr("浏览…"));
+    QObject::connect(caBrowse, &QToolButton::clicked, caEdit, [caEdit, caRow]() {
+        const QString f = QFileDialog::getOpenFileName(
+            caRow, QObject::tr("选择 CA 证书"), QString(),
+            QObject::tr("证书文件 (*.pem *.crt *.cer);;所有文件 (*)"));
+        if (!f.isEmpty()) {
+            caEdit->setText(f);
+        }
+    });
+    caLay->addWidget(caEdit, 1);
+    caLay->addWidget(caBrowse);
+    form->addRow(tr("安全传输"), https);
+    form->addRow(tr("CA 证书"), caRow);
+
     auto *hint = new QLabel(tr("配置保存在本机，下次登录自动使用"), &dlg);
     hint->setStyleSheet(QStringLiteral("color:%1;font-size:12px;")
                         .arg(ThemeManager::instance().tokens().muted.name()));
@@ -233,6 +261,22 @@ void LoginDialog::openServerSettings()
         m_baseUrl = edit->text().trimmed();
         if (m_baseUrl.isEmpty()) {
             m_baseUrl = QStringLiteral("http://127.0.0.1:18080");
+        }
+        // 保存传输安全开关；开启强制 HTTPS 时把地址升级并立即重载 CA。
+        security::setForceHttps(https->isChecked());
+        security::setCaFile(caEdit->text().trimmed());
+        if (security::forceHttps()) {
+            m_baseUrl = security::coerceHttps(m_baseUrl);
+            if (!security::tlsAvailable()) {
+                QMessageBox::warning(this, tr("安全传输"),
+                    tr("当前程序所基于的 Qt 不支持 TLS（QT_NO_SSL），强制 HTTPS 将无法连接。\n"
+                       "请在带 OpenSSL 的 Qt 构建中使用此功能。"));
+            } else {
+                QString sslErr;
+                if (!security::installConfiguredCa(&sslErr)) {
+                    QMessageBox::warning(this, tr("安全传输"), sslErr);
+                }
+            }
         }
         SessionManager::instance().setBaseUrl(m_baseUrl);
         SessionManager::instance().setServerAlias(alias->text().trimmed());
