@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QTimer>
 #include <QVariant>
+#include <QUrl>
 #include <QUrlQuery>
 
 namespace zp {
@@ -206,6 +207,23 @@ QList<DeviceNode> WebPlatformApi::parseNodes(const QJsonValue &data)
     return out;
 }
 
+// 判断两个流地址是否指向同一路流：只比较 scheme/host/port/path，忽略 query 与
+// fragment。加密/签名之后，token、过期时间、签名等易变参数每次心跳都会刷新，但
+// 指向的仍是同一路流；若按整串比较，会导致每 20s 把流重新打开一次（画面闪白）。
+// 只有真正切到别的媒体节点（host/port 变）或别的流路径时才算「换了流」。
+static bool sameStreamPath(const QString &a, const QString &b)
+{
+    const QUrl ua(a);
+    const QUrl ub(b);
+    if (!ua.isValid() || !ub.isValid()) {
+        return false;
+    }
+    return ua.scheme().compare(ub.scheme(), Qt::CaseInsensitive) == 0
+           && ua.host().compare(ub.host(), Qt::CaseInsensitive) == 0
+           && ua.port() == ub.port()
+           && ua.path() == ub.path();
+}
+
 QString WebPlatformApi::pickUrl(const QMap<QString, QString> &urls, QString *transport)
 {
     struct Cand { const char *key; const char *label; };
@@ -317,8 +335,15 @@ void WebPlatformApi::heartbeatTick()
                 }
                 LiveSession &s = m_live[key];
                 if (url != s.url) {
-                    s.url = url; // 媒体节点切换：通知上层切播
-                    emit playStarted(ch, QUrl(url), transport);
+                    // 地址整串变了不代表换了流：签名/加密后 query 每次心跳都会变。
+                    // 同一路流只更新保存的地址（供下次比较、重连用），不重新拉流，
+                    // 避免每 20s 把画面重开一次造成闪白；只有真正换了媒体节点或流
+                    // 路径时才通知上层切播。
+                    const bool switched = !sameStreamPath(url, s.url);
+                    s.url = url;
+                    if (switched) {
+                        emit playStarted(ch, QUrl(url), transport);
+                    }
                 }
             });
     }
