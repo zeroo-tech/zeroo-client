@@ -3,6 +3,9 @@ build/
 zclient/
 out/
 
+# ---- local backups ----
+*.orig
+
 # ---- qmake / nmake artifacts ----
 .qmake.stash
 Makefile
