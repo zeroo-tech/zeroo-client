@@ -55,13 +55,6 @@ public:
     explicit PlayerWindow(IPlatformApi *api, const Session &session, QWidget *parent = nullptr);
     ~PlayerWindow() override;
 
-    // Handle a command-line media target (local file / direct URL).
-    void openDirect(const QUrl &url);
-
-    // Open a local video file on demand. This is the same rendering/analysis
-    // path as a live channel: analysis code never needs to know the difference.
-    void openLocalFile(const QString &path);
-
     // Dev helper: fill the grid with N demo tiles (for layout verification).
     void fillDemo(const QUrl &url, int count);
     void setDemoLayout(int index);
@@ -72,8 +65,6 @@ signals:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
-    void dragEnterEvent(QDragEnterEvent *event) override;
-    void dropEvent(QDropEvent *event) override;
 
 private slots:
     void openSettings();
@@ -91,6 +82,7 @@ private slots:
     void onError(const QString &scope, const QString &message);
     void onLayoutButtonClicked(int index);
     void onGlobalSnapshot();
+    void toggleRecord();
     void onCloseAll();
     void onGroupChanged(int index);
 
@@ -169,6 +161,7 @@ private:
     QButtonGroup *m_pbDayGroup = nullptr;  // 快捷日期：今天/昨天/前天/自定义
     QLabel *m_treeCount = nullptr;          // 左栏资源目录在线通道数
     QToolButton *m_globalSnapBtn = nullptr; // 画布工具条：全局抓拍
+    QToolButton *m_recordBtn = nullptr;     // 画布工具条：录制 / 停止
     QToolButton *m_globalCloseBtn = nullptr; // 画布工具条：全部关闭
     QWidget *m_liveBottom = nullptr;        // 实时预览画布工具条
     QWidget *m_pbBar = nullptr;             // 回放画布工具条

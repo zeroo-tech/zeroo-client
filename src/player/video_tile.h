@@ -114,6 +114,7 @@ private:
     // Re-render bottom-bar pixmap icons with the current theme palette.
     void refreshFooterIcons();
     void takeSnapshot();
+    void toggleRecording();
 
     // 直播自愈（对齐网页端）：GB 等推流起流慢/断流时，自动重连而不是等用户点「重试」。
     // 仅对直播（非本地点播）生效；用户主动 stop/关闭 时经 m_intentionalStop 关闭自愈。
@@ -167,6 +168,9 @@ private:
     QToolButton *m_speedBtn = nullptr;
     QMenu *m_speedMenu = nullptr;
     QToolButton *m_snapBtn = nullptr;
+    QToolButton *m_recBtn = nullptr;
+    QString m_recordPath;
+    QWidget *m_watermark = nullptr;
     QToolButton *m_zoomBtn = nullptr;
     double m_duration = -1.0;
     bool m_scrubbing = false;

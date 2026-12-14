@@ -1,6 +1,7 @@
 #include "player/backends/mpv_media_player.h"
 #include "player/backends/mpv/qthelper.hpp"
 #include "ui/theme.h"
+#include "config/watermark.h"
 
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -476,6 +477,48 @@ void MpvMediaPlayer::onRenderReady()
 void MpvMediaPlayer::onFirstFrameShown()
 {
     emit firstFrameShown();
+}
+
+// 用 mpv osd-overlay 叠加屏显水印（用户名/本机 IP，取自 zclient.ini）。
+// 用 ass-events 方式，设置成持久叠加；关闭水印时用 "none" 清除。
+void MpvMediaPlayer::updateWatermark()
+{
+    if (!m_holder || !m_holder->h) {
+        return;
+    }
+    const QString ass = watermark::assDialogue();
+    if (ass.isEmpty()) {
+        const char *cmd[] = {"osd-overlay", "1", "none", "", nullptr};
+        mpv_command(m_holder->h, cmd);
+        return;
+    }
+    const QByteArray data = ass.toUtf8();
+    const char *cmd[] = {"osd-overlay", "1", "ass-events", data.constData(), nullptr};
+    mpv_command(m_holder->h, cmd);
+}
+
+bool MpvMediaPlayer::startRecording(const QString &filePath)
+{
+    if (!m_holder || !m_holder->h || filePath.isEmpty()) {
+        return false;
+    }
+    // stream-record 是 mpv 的运行时选项：设为路径即开始“重封装”录制 mp4，
+    // 设为空串即停止。容器由扩展名决定（.mp4 → mp4 muxer）。
+    const QByteArray path = filePath.toUtf8();
+    if (mpv_set_property_string(m_holder->h, "stream-record", path.constData()) < 0) {
+        return false;
+    }
+    m_recording = true;
+    m_recordPath = filePath;
+    return true;
+}
+
+void MpvMediaPlayer::stopRecording()
+{
+    if (m_holder && m_holder->h) {
+        mpv_set_property_string(m_holder->h, "stream-record", "");
+    }
+    m_recording = false;
 }
 
 void MpvMediaPlayer::loadPending()

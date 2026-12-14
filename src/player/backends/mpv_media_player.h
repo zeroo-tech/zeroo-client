@@ -25,6 +25,9 @@ public:
     bool muted() const override;
     void setVolume(int volume) override;
     bool grabSnapshot(const QString &filePath) override;
+    bool startRecording(const QString &filePath) override;
+    void stopRecording() override;
+    bool isRecording() const override { return m_recording; }
     MediaState state() const override { return m_state; }
     QString backendName() const override { return QStringLiteral("libmpv"); }
 
@@ -75,6 +78,7 @@ private:
     void loadPending();          // loadfile once the render context is ready
     void onRenderReady();        // called by the Renderer after GL init
     void onFirstFrameShown();    // called by the Renderer when the first frame is presented
+    void updateWatermark();      // push/clear the corner watermark via osd-overlay
     void applyExternalSubtitle(); // sub-add the configured external subtitle file
 
 public:
@@ -88,6 +92,8 @@ private:
     MediaState m_state = MediaState::Idle;
     bool m_renderReady = false;  // mpv_render_context created
     QString m_pendingUrl;        // URL waiting for the render context
+    bool m_recording = false;    // stream-record active
+    QString m_recordPath;        // current recording target
 
     // Video placement, maintained from mpv property events.
     QRectF m_videoRectPx;        // osd-dimensions, in render-target pixels

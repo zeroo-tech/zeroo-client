@@ -11,6 +11,7 @@
 #include "ui/ui_kit.h"
 #include "player/video_grid.h"
 #include "player/video_tile.h"
+#include "config/app_config.h"
 
 #include <QAction>
 #include <QApplication>
@@ -55,6 +56,8 @@
 #include <QComboBox>
 #include <QDate>
 #include <QDateTime>
+#include <QDir>
+#include <QCoreApplication>
 #include <QTime>
 #include <QWidget>
 #include <limits>
@@ -106,23 +109,6 @@ PlayerWindow::PlayerWindow(IPlatformApi *api, const Session &session, QWidget *p
     // Never demand more than the screen can give, otherwise the OS clips us.
     setMinimumSize(qMin(1024, avail.width()), qMin(640, avail.height()));
     move(avail.center() - QPoint(defW / 2, defH / 2));
-    setAcceptDrops(true);
-
-    // Local on-demand playback entry: Ctrl+O opens a recording. Dropping a file
-    // on the window does the same. Both land in the normal grid path, so AI
-    // analysis treats a file exactly like a live channel.
-    auto *openAct = new QAction(this);
-    openAct->setShortcut(QKeySequence::Open);
-    connect(openAct, &QAction::triggered, this, [this]() {
-        const QString path = QFileDialog::getOpenFileName(
-            this, tr("打开视频文件"),
-            QString(),
-            tr("视频文件 (*.mp4 *.mkv *.ts *.mov *.avi *.flv *.wmv *.m4v);;所有文件 (*.*)"));
-        if (!path.isEmpty()) {
-            openLocalFile(path);
-        }
-    });
-    addAction(openAct);
 
     auto *settingsAct = new QAction(this);
     settingsAct->setShortcut(QKeySequence(QStringLiteral("Ctrl+,")));
@@ -573,6 +559,18 @@ void PlayerWindow::buildUi()
         };
         m_globalSnapBtn = mkFooter(icons::Snapshot, tr("全局抓拍"), nullptr);
         connect(m_globalSnapBtn, &QToolButton::clicked, this, &PlayerWindow::onGlobalSnapshot);
+
+        // 录制：点一下开始录当前选中通道，再点停止（无损 remux → mp4）。
+        m_recordBtn = new QToolButton(liveBottom);
+        m_recordBtn->setObjectName(QStringLiteral("FooterBtn"));
+        m_recordBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        m_recordBtn->setCursor(Qt::PointingHandCursor);
+        m_recordBtn->setCheckable(true);
+        m_recordBtn->setText(tr("● 录制"));
+        m_recordBtn->setStyleSheet(QStringLiteral("QToolButton{color:#e5484d;font-weight:600;}"));
+        connect(m_recordBtn, &QToolButton::clicked, this, &PlayerWindow::toggleRecord);
+        lo->addWidget(m_recordBtn);
+
         m_globalCloseBtn = mkFooter(icons::Close, tr("全部关闭"), "close");
         connect(m_globalCloseBtn, &QToolButton::clicked, this, &PlayerWindow::onCloseAll);
 
@@ -1859,9 +1857,46 @@ void PlayerWindow::onGlobalSnapshot()
     }
 }
 
+void PlayerWindow::toggleRecord()
+{
+    // 录制：对当前选中通道切换 开始/停止（libmpv stream-record 无损 remux → mp4）。
+    VideoTile *tile = m_grid ? m_grid->activeTile() : nullptr;
+    IMediaPlayer *p = tile ? tile->player() : nullptr;
+    if (!p) {
+        toastInfo(tr("请先选择一路通道再录制"));
+        if (m_recordBtn) m_recordBtn->setChecked(false);
+        return;
+    }
+    if (p->isRecording()) {
+        p->stopRecording();
+        if (m_recordBtn) {
+            m_recordBtn->setChecked(false);
+            m_recordBtn->setText(tr("● 录制"));
+        }
+        toastInfo(tr("已停止录制"));
+        return;
+    }
+    QString dir = AppConfig::instance().recordDir();
+    if (dir.isEmpty()) {
+        dir = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("records"));
+    }
+    QDir().mkpath(dir);
+    const QString ts = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
+    const QString file = QDir(dir).filePath(QStringLiteral("rec_%1.mp4").arg(ts));
+    if (p->startRecording(file)) {
+        if (m_recordBtn) {
+            m_recordBtn->setChecked(true);
+            m_recordBtn->setText(tr("■ 停止"));
+        }
+        toastInfo(tr("开始录制：%1").arg(file));
+    } else {
+        if (m_recordBtn) m_recordBtn->setChecked(false);
+        toastError(tr("该通道暂不支持录制"));
+    }
+}
+
 void PlayerWindow::onCloseAll()
 {
-    // 全部关闭：停止并清空当前视图里的所有通道（逐路通知平台 stopPlay）。
     if (m_mode == 1) {
         if (m_pbRecordId > 0) {
             m_api->stopPlayback(m_pbChannel, m_pbRecordId);
@@ -1876,70 +1911,6 @@ void PlayerWindow::onCloseAll()
     } else {
         m_grid->closeAll();
         toastInfo(tr("已关闭全部预览通道"));
-    }
-}
-
-void PlayerWindow::openDirect(const QUrl &url)
-{
-    if (!url.isValid()) {
-        return;
-    }
-    const QString id = QStringLiteral("_direct");
-    ChannelRef ref;
-    ref.deviceId = id;
-    ref.channelId = url.fileName().isEmpty() ? id : url.fileName();
-    ref.resourceId = ref.channelId; // synthetic identity so isValid()/key() work
-    const QString name = url.fileName().isEmpty() ? url.toString() : url.fileName();
-    m_grid->openStream(ref, name, false, url);
-    toastInfo(tr("直接播放：%1").arg(name));
-}
-
-void PlayerWindow::openLocalFile(const QString &path)
-{
-    const QFileInfo fi(path);
-    if (!fi.exists() || !fi.isFile()) {
-        toastError(tr("文件不存在：%1").arg(path));
-        return;
-    }
-    const QString abs = fi.absoluteFilePath();
-    ChannelRef ref;
-    ref.deviceId = QStringLiteral("_file");
-    ref.channelId = abs;   // one tile per distinct file
-    ref.resourceId = abs;  // synthetic identity so isValid()/key() are stable
-    if (m_grid->contains(ref)) {
-        m_grid->focusChannel(ref);
-        return;
-    }
-    m_grid->openStream(ref, fi.fileName(), false, QUrl::fromLocalFile(abs));
-    toastInfo(tr("打开文件：%1").arg(fi.fileName()));
-}
-
-void PlayerWindow::dragEnterEvent(QDragEnterEvent *event)
-{
-    const QMimeData *mime = event->mimeData();
-    if (!mime || !mime->hasUrls()) {
-        return;
-    }
-    for (const QUrl &u : mime->urls()) {
-        if (u.isLocalFile()) {
-            event->acceptProposedAction();
-            return;
-        }
-    }
-}
-
-void PlayerWindow::dropEvent(QDropEvent *event)
-{
-    const QMimeData *mime = event->mimeData();
-    if (!mime || !mime->hasUrls()) {
-        return;
-    }
-    for (const QUrl &u : mime->urls()) {
-        if (u.isLocalFile()) {
-            openLocalFile(u.toLocalFile());
-            event->acceptProposedAction();
-            return;
-        }
     }
 }
 

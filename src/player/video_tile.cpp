@@ -38,6 +38,11 @@
 #include <QDebug>
 #include <QSignalBlocker>
 #include <QTimer>
+#include <QMessageBox>
+#include <QCoreApplication>
+
+#include "config/app_config.h"
+#include "config/watermark.h"
 #include <QPainter>
 #include <QVariantAnimation>
 #include <QSettings>
@@ -219,6 +224,61 @@ private:
     qreal m_opacity = 1.0;
     QString m_label;
 };
+
+// 屏显水印：盖在画面之上、斜放的半透明文字（用户名 / 本机 IP）。
+// 用 Qt 直接绘制，绕开 mpv 的 ass/osd 渲染（精简版 mpv 未带 libass，
+// ass-events 会退化成把 "Dialogue:..." 当纯文本显示）。
+class WatermarkOverlay : public QWidget {
+public:
+    explicit WatermarkOverlay(QWidget *parent) : QWidget(parent) {
+        setAttribute(Qt::WA_TransparentForMouseEvents, true);
+        setAttribute(Qt::WA_NoSystemBackground, true);
+        setAttribute(Qt::WA_TranslucentBackground, true);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override {
+        const QString t = zp::watermark::text();
+        if (t.isEmpty()) {
+            return;
+        }
+        const int opacity = qBound(0, zp::AppConfig::instance().watermarkOpacity(), 100);
+        if (opacity <= 0) {
+            return;
+        }
+        const int alpha = opacity * 255 / 100;
+
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::TextAntialiasing, true);
+
+        QFont f = font();
+        const int px = qBound(14, qMin(width(), height()) / 9, 64);
+        f.setPixelSize(px);
+        f.setBold(true);
+        p.setFont(f);
+
+        const QStringList lines = t.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        QFontMetrics fm(f);
+        const int lineH = fm.height();
+        const int totalH = lineH * lines.size();
+
+        p.translate(width() / 2.0, height() / 2.0);
+        p.rotate(-30.0);  // 斜放（行业通用）
+
+        int y = -totalH / 2 + fm.ascent();
+        for (const QString &line : lines) {
+            const int w = fm.horizontalAdvance(line);
+            p.setPen(QColor(0, 0, 0, alpha / 2));  // 阴影，增强可读性
+            p.drawText(QRectF(-w / 2.0 + 1.0, y + 1.0, w, lineH),
+                       Qt::AlignHCenter | Qt::AlignTop, line);
+            p.setPen(QColor(255, 255, 255, alpha));
+            p.drawText(QRectF(-w / 2.0, y, w, lineH),
+                       Qt::AlignHCenter | Qt::AlignTop, line);
+            y += lineH;
+        }
+    }
+};
 } // namespace
 
 VideoTile::VideoTile(const ChannelRef &ch, const QString &name, bool ptzCapable,
@@ -293,6 +353,12 @@ VideoTile::VideoTile(const ChannelRef &ch, const QString &name, bool ptzCapable,
 
     if (m_video) {
         m_video->installEventFilter(this);
+
+        // 屏显水印层（斜放半透明，盖在画面上，不拦截鼠标）。
+        auto *wm = new WatermarkOverlay(m_video);
+        wm->setGeometry(m_video->rect());
+        m_watermark = wm;
+        wm->raise();
 
         // 起播/缓冲加载层：盖在画面之上，首帧上屏后淡出。
         auto *spinner = new TileSpinner(m_video);
@@ -473,8 +539,18 @@ void VideoTile::stop()
         m_stallTimer->stop();
     }
     if (m_player) {
+        if (m_player->isRecording()) {
+            m_player->stopRecording();
+        }
         m_player->stop();
     }
+    if (m_recBtn) {
+        m_recBtn->setChecked(false);
+        m_recBtn->setText(QStringLiteral("●"));
+        m_recBtn->setStyleSheet(QStringLiteral(
+            "QToolButton#BarBtn{color:#e5484d;font-size:15px;font-weight:700;}"));
+    }
+    m_recordPath.clear();
 }
 
 void VideoTile::freezeFrame()
@@ -591,6 +667,73 @@ void VideoTile::takeSnapshot()
 void VideoTile::requestSnapshot()
 {
     takeSnapshot();
+}
+
+void VideoTile::toggleRecording()
+{
+    if (!m_player) {
+        return;
+    }
+
+    // 正在录 → 停止
+    if (m_player->isRecording()) {
+        m_player->stopRecording();
+        if (m_recBtn) {
+            m_recBtn->setChecked(false);
+            m_recBtn->setText(QStringLiteral("●"));
+            m_recBtn->setToolTip(tr("开始 / 停止录制"));
+            m_recBtn->setStyleSheet(QStringLiteral(
+                "QToolButton#BarBtn{color:#e5484d;font-size:15px;font-weight:700;}"));
+        }
+        emit statusMessage(m_channel, tr("录制已停止：%1").arg(m_recordPath));
+        m_recordPath.clear();
+        return;
+    }
+
+    // 未在播放（连接中/失败/停止）不允许开录
+    if (m_state != Playing) {
+        if (m_recBtn) {
+            m_recBtn->setChecked(false);
+        }
+        emit statusMessage(m_channel, tr("当前画面未在播放，无法录制"));
+        return;
+    }
+
+    auto &cfg = zp::AppConfig::instance();
+    if (!cfg.recordEnabled()) {
+        if (m_recBtn) {
+            m_recBtn->setChecked(false);
+        }
+        emit statusMessage(m_channel, tr("录制功能已在 zclient.ini [record] 中关闭"));
+        return;
+    }
+
+    QString dir = cfg.recordDir();
+    if (dir.isEmpty()) {
+        dir = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("records"));
+    }
+    QDir().mkpath(dir);
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
+    QString safe = m_name.isEmpty() ? m_channel.channelId : m_name;
+    safe.replace(QRegExp(QStringLiteral("[\\\\/:*?\"<>|\\s]+")), QStringLiteral("_"));
+    const QString path = QDir(dir).filePath(QStringLiteral("%1_%2.mp4").arg(safe, stamp));
+
+    if (!m_player->startRecording(path)) {
+        if (m_recBtn) {
+            m_recBtn->setChecked(false);
+        }
+        emit statusMessage(m_channel, tr("录制启动失败"));
+        return;
+    }
+
+    m_recordPath = path;
+    if (m_recBtn) {
+        m_recBtn->setChecked(true);
+        m_recBtn->setToolTip(tr("停止录制"));
+        // 录制中图标改为方块并且闪烁感：用实心方块提示“停”
+        m_recBtn->setText(QStringLiteral("■"));
+    }
+    emit statusMessage(m_channel, tr("开始录制：%1").arg(path));
 }
 
 void VideoTile::showConnecting(const QString &text)
@@ -892,6 +1035,17 @@ void VideoTile::buildControlBar()
     m_snapBtn->setToolTip(tr("抓图"));
     connect(m_snapBtn, &QToolButton::clicked, this, &VideoTile::takeSnapshot);
 
+    // ---- 录制：点一下开始录这一路、再点停止（libmpv stream-record 无损 remux → mp4）----
+    m_recBtn = makeBtn(tr("录制"));
+    m_recBtn->setCheckable(true);
+    m_recBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_recBtn->setFixedSize(26, 26);
+    m_recBtn->setText(QStringLiteral("●"));
+    m_recBtn->setToolTip(tr("开始 / 停止录制"));
+    m_recBtn->setStyleSheet(
+        QStringLiteral("QToolButton#BarBtn{color:#e5484d;font-size:15px;font-weight:700;}"));
+    connect(m_recBtn, &QToolButton::clicked, this, &VideoTile::toggleRecording);
+
     // ---- 画面尺寸：单按钮显示当前模式图标，点击弹出图标面板 ----
     // 四档：4:3 / 16:9 / 原始比例(保持原始宽高比) / 自适应(拉伸铺满)。
     struct RatioItem { const char *label; AspectMode mode; icons::Glyph glyph; };
@@ -988,8 +1142,9 @@ void VideoTile::buildControlBar()
     // 组2（显示）：画面尺寸
     row->addWidget(m_ratioBtn);
     addSep();
-    // 组3（单次动作 / 视图）：抓图 → 单屏
+    // 组3（单次动作 / 视图）：抓图 → 录制 → 单屏
     row->addWidget(m_snapBtn);
+    row->addWidget(m_recBtn);
     row->addWidget(maxBtn);
     // 组4（终止）：右侧留白 + 分隔线，降低误触
     addSep();
@@ -1252,6 +1407,10 @@ void VideoTile::setZoomEnabled(bool on)
 bool VideoTile::eventFilter(QObject *watched, QEvent *event)
 {
     if (watched == m_video && event->type() == QEvent::Resize && m_video) {
+        if (m_watermark) {
+            m_watermark->setGeometry(m_video->rect());
+            m_watermark->raise();
+        }
         if (auto *sp = static_cast<TileSpinner *>(m_loadingOverlay)) {
             sp->setGeometry(m_video->rect());
             if (sp->isVisible()) {

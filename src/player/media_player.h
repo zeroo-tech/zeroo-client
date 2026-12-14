@@ -236,6 +236,14 @@ public:
         return false;
     }
 
+    // ---- Recording ----
+    // Start recording the current source to filePath (container guessed from the
+    // extension). Returns true if the request was dispatched. Backends without
+    // recording support keep the inert default.
+    virtual bool startRecording(const QString & /*filePath*/) { return false; }
+    virtual void stopRecording() {}
+    virtual bool isRecording() const { return false; }
+
     // ---- Frame tap ----
     // Install (or clear, with nullptr) the sink that receives every rendered
     // frame. Backends without a GPU frame path simply ignore it; check
