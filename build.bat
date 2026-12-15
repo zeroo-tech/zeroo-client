@@ -71,7 +71,14 @@ if not exist "%APPEXE%" (
 )
 
 if not exist "%OUTBIN%" mkdir "%OUTBIN%"
+REM A running zclient.exe locks the target file; fail loudly instead of silently
+REM leaving the old binary in place (this masked earlier rebuilds).
 copy /y "%APPEXE%" "%OUTBIN%\" >nul
+if errorlevel 1 (
+    echo [ERROR] Cannot write "%OUTBIN%\zclient.exe".
+    echo         The client is probably still running - close it and rebuild.
+    goto :err
+)
 
 echo Deploying Qt runtime + libmpv + dependencies...
 "%QT_BIN%\windeployqt.exe" --release --no-translations "%OUTBIN%\zclient.exe" >nul 2>&1

@@ -42,9 +42,9 @@ QWidget#BrandPanel {
     border-right: 1px solid %border%;
 }
 
-QLabel#BrandName { color: %text%; font-size: 30px; font-weight: 800; letter-spacing: 0.5px; }
-QLabel#BrandSub  { color: %text2%; font-size: 13px; letter-spacing: 3px; }
-QLabel#BrandFoot { color: %muted%; font-size: 11px; letter-spacing: 0.5px; }
+QLabel#BrandName { color: %text%; font-size: 30px; font-weight: 800; }
+QLabel#BrandSub  { color: %text2%; font-size: 13px; }
+QLabel#BrandFoot { color: %muted%; font-size: 11px; }
 
 QWidget#FormPanel { background: transparent; }
 QLabel#FormTitle { color: %text%; font-size: 21px; font-weight: 700; }
@@ -76,7 +76,6 @@ QPushButton#LoginButton {
     padding: 12px 16px;
     font-size: 15px;
     font-weight: 600;
-    letter-spacing: 4px;
 }
 QPushButton#LoginButton:hover { background: %accent2%; }
 QPushButton#LoginButton:disabled { background: %borderStrong%; color: %muted%; }
@@ -208,7 +207,7 @@ QDateEdit#PlaybackDateEdit::down-arrow {
 /* 一级模式 Tab */
 QWidget#ModeTabBar { background: transparent; border: none; }
 QFrame#TopDivider { background: %divider%; border: none; }
-QLabel#AppName { color: %text%; font-size: 15.5px; font-weight: 800; letter-spacing: 0.3px; }
+QLabel#AppName { color: %text%; font-size: 15.5px; font-weight: 800; }
 
 /* 回放空状态 */
 QFrame#PbEmptyState {
@@ -556,7 +555,6 @@ QLabel#ConsoleHeader {
     color: %text2%;
     font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.5px;
     padding: 2px 2px 0 2px;
 }
 
@@ -603,7 +601,7 @@ QWidget#GridEmptySlot[active="true"] {
     border: 1px solid %accent%;
 }
 QWidget#GridEmptySlot[active="true"] QLabel#GridEmptySlotHint { color: %accentText%; }
-QLabel#GridEmptySlotHint { color: %muted%; font-size: 11.5px; letter-spacing: 0.2px; }
+QLabel#GridEmptySlotHint { color: %muted%; font-size: 11.5px; }
 QWidget#GridHost { background: %bgRoot%; }
 
 QWidget#VideoTile { background: transparent; }
@@ -865,8 +863,7 @@ QPushButton#OverlayRetry:hover { border-color: %accent%; }
 /* ---------------- Control panel ---------------- */
 
 QLabel#SectionTitle {
-    color: %text2%; font-size: 11px; font-weight: 700; letter-spacing: 0.8px;
-}
+    color: %text2%; font-size: 11px; font-weight: 700;}
 QLabel#TargetLabel { color: %text2%; font-size: 12px; }
 QLabel#TargetLabel[state="ok"] { color: %success%; }
 QLabel#TargetLabel[state="bad"] { color: %danger%; }
