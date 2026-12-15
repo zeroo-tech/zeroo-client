@@ -6,6 +6,10 @@
 #include <QPointer>
 #include <QTimer>
 
+QT_BEGIN_NAMESPACE
+class QProcess;
+QT_END_NAMESPACE
+
 namespace zp {
 
 // IMediaPlayer implementation backed by libmpv (render API over OpenGL).
@@ -13,7 +17,7 @@ namespace zp {
 class MpvMediaPlayer : public IMediaPlayer {
     Q_OBJECT
 public:
-    explicit MpvMediaPlayer(QObject *parent = nullptr);
+    explicit MpvMediaPlayer(const QString &logTag = QString(), QObject *parent = nullptr);
     ~MpvMediaPlayer() override;
 
     IMediaRenderer *renderer() override;
@@ -30,6 +34,8 @@ public:
     bool isRecording() const override { return m_recording; }
     MediaState state() const override { return m_state; }
     QString backendName() const override { return QStringLiteral("libmpv"); }
+    // Epoch ms of the last new video frame handed to the renderer (0 = none yet).
+    qint64 lastVideoFrameMs() const override;
 
     // libmpv renders into an FBO/texture we own, so every frame can be tapped.
     bool supportsFrameTap() const override { return true; }
@@ -92,8 +98,17 @@ private:
     MediaState m_state = MediaState::Idle;
     bool m_renderReady = false;  // mpv_render_context created
     QString m_pendingUrl;        // URL waiting for the render context
+    QString m_currentUrl;        // URL of the stream currently loaded/open
     bool m_recording = false;    // stream-record active
     QString m_recordPath;        // current recording target
+    QProcess *m_ffmpeg = nullptr;    // 重编码/烧水印录制子进程
+    QString m_wmPngPath;             // 烧水印用的临时水印 PNG
+
+    // mpv 日志转写（zclient.log）：通道标识 + 刷屏压缩。
+    QString m_logTag;
+    QString m_lastMpvLogKey;
+    qint64 m_lastMpvLogEmitMs = 0;
+    int m_lastMpvLogRepeats = 0;
 
     // Video placement, maintained from mpv property events.
     QRectF m_videoRectPx;        // osd-dimensions, in render-target pixels

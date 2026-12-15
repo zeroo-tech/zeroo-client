@@ -243,6 +243,9 @@ public:
     virtual bool startRecording(const QString & /*filePath*/) { return false; }
     virtual void stopRecording() {}
     virtual bool isRecording() const { return false; }
+    // 录制的推荐容器扩展名（按当前流编码决定）：如 H264/H265+AAC→.mp4，
+    // G.711 音频→.ts。默认 .mp4。
+    virtual QString recordFileExtension() const { return QStringLiteral(".mp4"); }
 
     // ---- Frame tap ----
     // Install (or clear, with nullptr) the sink that receives every rendered
@@ -259,6 +262,12 @@ public:
 
     // Human-readable backend name for diagnostics ("QtAV", "libmpv", ...).
     virtual QString backendName() const = 0;
+
+    // Epoch ms when the backend last presented a NEW video frame (not an OSD
+    // redraw); 0 = none yet or backend cannot tell. The tile's watchdog uses
+    // this to catch "audio clock keeps advancing but the video decoder stopped
+    // producing pictures" — time-pos alone cannot see that failure.
+    virtual qint64 lastVideoFrameMs() const { return 0; }
 
 signals:
     void stateChanged(zp::MediaState state);

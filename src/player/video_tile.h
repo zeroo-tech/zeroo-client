@@ -183,6 +183,7 @@ private:
     QTimer *m_reconnectTimer = nullptr;    // live: backoff before the next retry
     QTimer *m_stallTimer = nullptr;        // live: playing but PTS not advancing → reconnect
     qint64 m_lastPosAdvanceMs = 0;         // last time time-pos moved
+    qint64 m_playingSinceMs = 0;           // last time playback (re)started
     double m_lastPos = -1.0;               // last time-pos seen
     bool m_hovered = false;     // pointer over the video (small-tile bar)
     QLabel *m_freeze = nullptr; // 过渡冻结帧遮罩（切片段时盖住黑帧）

@@ -273,7 +273,7 @@ VideoTile::VideoTile(const ChannelRef &ch, const QString &name, bool ptzCapable,
     m_status->hide();
 
     // --- Stage: video page + overlay page ---
-    m_player = media::createPlayer(MediaBackend::Auto);
+    m_player = media::createPlayer(MediaBackend::Auto, m_channel.key());
     m_player->setParent(this);
     m_video = m_player->renderer()->widget();
     if (m_video) {
@@ -373,17 +373,30 @@ VideoTile::VideoTile(const ChannelRef &ch, const QString &name, bool ptzCapable,
     m_reconnectTimer->setSingleShot(true);
     connect(m_reconnectTimer, &QTimer::timeout, this, &VideoTile::doAutoReconnect);
 
-    // 播放中卡死看门狗：直播状态仍是 Playing、但 time-pos 超过 15s 不前进（真正冻帧，
-    // 而非静止画面——静止场景 time-pos 仍会走）→ 判定流已死，自动重连。
+    // 播放中看门狗：
+    //  a) 卡死：直播状态仍是 Playing、但 time-pos 超过 15s 不前进（真正冻帧，
+    //     而非静止画面——静止场景 time-pos 仍会走）→ 自动重连；
+    //  b) 无新帧：音频在跑（G.711 正常解码）时 time-pos 一直在涨，a) 永远发现
+    //     不了"音频活着、视频全挂"（HEVC 参考帧缺失时解码器零输出，画面只剩
+    //     背景色）。所以再看渲染器有没有在出新帧，超过 5s 没有就重连。
     m_stallTimer = new QTimer(this);
     m_stallTimer->setInterval(4000);
     connect(m_stallTimer, &QTimer::timeout, this, [this]() {
         if (m_state != Playing || !m_liveReconnect || m_intentionalStop || m_isVod) {
             return;
         }
-        if (m_lastPosAdvanceMs > 0
-            && QDateTime::currentMSecsSinceEpoch() - m_lastPosAdvanceMs > 15000) {
+        const qint64 now = QDateTime::currentMSecsSinceEpoch();
+        if (m_lastPosAdvanceMs > 0 && now - m_lastPosAdvanceMs > 15000) {
             scheduleReconnect(QStringLiteral("stall"));
+            return;
+        }
+        if (!m_video || !m_video->isVisible() || !m_player) {
+            return;   // 画面被遮住/窗口不可见，出不出帧不代表流有问题
+        }
+        const qint64 lastFrame = m_player->lastVideoFrameMs();
+        const qint64 baseline = qMax(lastFrame, m_playingSinceMs);
+        if (baseline > 0 && now - baseline > 5000) {
+            scheduleReconnect(QStringLiteral("no-video-frame"));
         }
     });
     connect(m_player, &IMediaPlayer::positionChanged, this, [this](double pos) {
@@ -406,6 +419,7 @@ VideoTile::VideoTile(const ChannelRef &ch, const QString &name, bool ptzCapable,
         m_reconnectAttempts = 0;
         m_lastPos = -1.0;
         m_lastPosAdvanceMs = QDateTime::currentMSecsSinceEpoch();
+        m_playingSinceMs = m_lastPosAdvanceMs;   // 无新帧看门狗的起始基准
         m_hasPlayed = true;
         setState(Playing, tr("播放中"));
         m_stage->setCurrentWidget(m_video ? m_video : m_overlay);
@@ -731,6 +745,12 @@ void VideoTile::showFailed(const QString &text)
 
 void VideoTile::setState(State state, const QString &text)
 {
+    if (m_state != state) {
+        static const char *names[] = {"idle", "connecting", "playing", "failed"};
+        qInfo().noquote() << "[tile]" << m_channel.key() << m_name
+                          << names[int(m_state)] << "->" << names[int(state)]
+                          << (text.isEmpty() ? QString() : QStringLiteral("(%1)").arg(text));
+    }
     m_state = state;
     QString color;
     switch (state) {

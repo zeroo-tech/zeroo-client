@@ -2,6 +2,7 @@
 #include "player/backends/mpv/qthelper.hpp"
 #include "ui/theme.h"
 #include "config/watermark.h"
+#include "config/app_config.h"
 
 #include <mpv/client.h>
 #include <mpv/render_gl.h>
@@ -173,7 +174,12 @@ public:
     unsigned int frameTexture() const { return m_tex; }
 
     // New source loaded: wait for its first frame again.
-    void resetFirstFrame() { m_firstFrameEmitted = false; }
+    void resetFirstFrame() { m_firstFrameEmitted = false; m_lastFrameUpdateMs = 0; }
+
+    // Epoch ms of the last MPV_RENDER_UPDATE_FRAME callback (a new picture is
+    // ready to draw). 0 = no frame since the last reset. Feeds the tile's
+    // "playing but no picture" watchdog.
+    qint64 lastFrameUpdateMs() const { return m_lastFrameUpdateMs; }
 
 private:
     // (Re)allocate the FBO + texture when the widget size changes.
@@ -228,10 +234,13 @@ private:
             // on screen" moment, which we forward so a loading overlay can hide.
             if (self->m_gl) {
                 const uint64_t flags = mpv_render_context_update(self->m_gl);
-                if ((flags & MPV_RENDER_UPDATE_FRAME) && !self->m_firstFrameEmitted) {
-                    self->m_firstFrameEmitted = true;
-                    if (self->m_owner) {
-                        self->m_owner->onFirstFrameShown();
+                if (flags & MPV_RENDER_UPDATE_FRAME) {
+                    self->m_lastFrameUpdateMs = QDateTime::currentMSecsSinceEpoch();
+                    if (!self->m_firstFrameEmitted) {
+                        self->m_firstFrameEmitted = true;
+                        if (self->m_owner) {
+                            self->m_owner->onFirstFrameShown();
+                        }
                     }
                 }
             }
@@ -247,6 +256,7 @@ private:
     int m_texH = 0;
     quint64 m_frameSerial = 0;
     bool m_firstFrameEmitted = false;
+    qint64 m_lastFrameUpdateMs = 0;   // epoch ms of last new-frame callback
 };
 
 // ---------------------------------------------------------------------------
@@ -270,7 +280,7 @@ void *MpvMediaPlayer::mpvHandle() const
     return m_holder ? m_holder->h : nullptr;
 }
 
-MpvMediaPlayer::MpvMediaPlayer(QObject *parent)
+MpvMediaPlayer::MpvMediaPlayer(const QString &logTag, QObject *parent)
     : IMediaPlayer(parent)
 {
     m_holder = new MpvHolder();
@@ -280,6 +290,11 @@ MpvMediaPlayer::MpvMediaPlayer(QObject *parent)
         mpv_set_option_string(m_holder->h, "terminal", "no");
         mpv_set_option_string(m_holder->h, "keep-open", "yes");
         mpv_set_option_string(m_holder->h, "hwdec", "auto-safe");
+        // RTSP 传输方式（zclient.ini [stream] rtsp_transport，默认 udp）。
+        // 默认坚持 UDP 是为了让丢包/乱序导致的解码问题继续暴露出来。
+        const QByteArray rtspTransport =
+            AppConfig::instance().rtspTransport().toLatin1();
+        mpv_set_option_string(m_holder->h, "rtsp-transport", rtspTransport.constData());
         // Picture placement comes from applyAspectMode() below. The default is
         // Fit (contain): the picture is scaled to fit entirely inside the pane
         // with black bars, so in-picture OSD (timestamps, channel ids) is never
@@ -336,7 +351,26 @@ MpvMediaPlayer::MpvMediaPlayer(QObject *parent)
         mpv_set_option_string(m_holder->h, "background-color",
                               mpvBackgroundColorValue().constData());
 
+        // 诊断标识：用于在 zclient.log 里区分是哪个通道的 mpv 消息。
+        m_logTag = logTag;
+        for (QChar &c : m_logTag) {
+            if (!c.isLetterOrNumber() && c != QLatin1Char('_') && c != QLatin1Char('-')
+                && c != QLatin1Char('.')) {
+                c = QLatin1Char('_');
+            }
+        }
+        if (m_logTag.isEmpty()) {
+            m_logTag = QStringLiteral("p%1").arg(playerId());
+        }
+
+        // 注意：不要用 mpv 的 log-file 选项。这个 libmpv 构建（-Dcplayer=false）里
+        // `msg-level` 选项不存在（MPV_ERROR_OPTION_NOT_FOUND），日志文件永远全量
+        // 输出；而且 mpv 打开日志会截断文件，多实例共用 mpv.log 会互相覆盖，
+        // 旧句柄在高位偏移写入还会把整份日志写成几十 MB 的 NUL 空洞。
+        // 改为走 libmpv 的 client 日志事件（mpv_request_log_messages：warn 起），
+        // 由 handleEvent() 带通道标识转写进 zclient.log，并对刷屏消息做压缩。
         mpv_initialize(m_holder->h);
+        mpv_request_log_messages(m_holder->h, "warn");
         mpv_observe_property(m_holder->h, 0, "time-pos", MPV_FORMAT_DOUBLE);
         mpv_observe_property(m_holder->h, 0, "duration", MPV_FORMAT_DOUBLE);
         mpv_observe_property(m_holder->h, 0, "speed", MPV_FORMAT_DOUBLE);
@@ -477,6 +511,11 @@ void MpvMediaPlayer::onRenderReady()
 void MpvMediaPlayer::onFirstFrameShown()
 {
     emit firstFrameShown();
+}
+
+qint64 MpvMediaPlayer::lastVideoFrameMs() const
+{
+    return m_renderer ? m_renderer->lastFrameUpdateMs() : 0;
 }
 
 // 用 mpv osd-overlay 叠加屏显水印（用户名/本机 IP，取自 zclient.ini）。
@@ -1043,8 +1082,30 @@ void MpvMediaPlayer::handleEvent(void *ev)
     case MPV_EVENT_LOG_MESSAGE: {
         auto *lm = static_cast<mpv_event_log_message *>(event->data);
         if (lm && lm->text) {
-            qInfo().noquote() << "[mpv]" << lm->level << QString::fromUtf8(lm->prefix ? lm->prefix : "")
-                              << QString::fromUtf8(lm->text).trimmed();
+            const QString level = QString::fromLatin1(lm->level ? lm->level : "");
+            const QString prefix = QString::fromUtf8(lm->prefix ? lm->prefix : "");
+            const QString text = QString::fromUtf8(lm->text).trimmed();
+            const QString key = level + QLatin1Char('|') + prefix + QLatin1Char('|') + text;
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            if (key == m_lastMpvLogKey) {
+                ++m_lastMpvLogRepeats;
+                if (now - m_lastMpvLogEmitMs < 60000) {
+                    // 解码器会按帧刷同一条错误（15 条/秒）；同一条每分钟只落一行。
+                    break;
+                }
+            } else {
+                m_lastMpvLogKey = key;
+                m_lastMpvLogRepeats = 0;
+            }
+            const QString tag = QStringLiteral("[mpv:%1]").arg(m_logTag);
+            if (m_lastMpvLogRepeats > 0) {
+                qWarning().noquote() << tag << level << prefix << text
+                                     << QStringLiteral("(repeated %1x)").arg(m_lastMpvLogRepeats);
+            } else {
+                qWarning().noquote() << tag << level << prefix << text;
+            }
+            m_lastMpvLogRepeats = 0;
+            m_lastMpvLogEmitMs = now;
         }
         break;
     }

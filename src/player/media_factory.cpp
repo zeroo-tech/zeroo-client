@@ -25,20 +25,20 @@ public:
 };
 } // namespace
 
-IMediaPlayer *createPlayer(MediaBackend backend)
+IMediaPlayer *createPlayer(MediaBackend backend, const QString &logTag)
 {
     IMediaPlayer *player = nullptr;
 
     switch (backend) {
     case MediaBackend::LibMpv:
 #ifdef ZP_WITH_MPV
-        player = new MpvMediaPlayer();
+        player = new MpvMediaPlayer(logTag);
 #endif
         break;
     case MediaBackend::Auto:
     default:
 #ifdef ZP_WITH_MPV
-        player = new MpvMediaPlayer();
+        player = new MpvMediaPlayer(logTag);
 #endif
         break;
     }
