@@ -15,30 +15,34 @@ namespace zp {
 
 class VideoSettingsPage;
 
-// Modal settings window with a category list on the left and the selected
-// category's detail on the right. Categories today: 视频 / 外观 / 关于.
-// Changes apply live (signal out); the dialog itself holds no app state.
+// Modal settings window. Categories mirror the sections of zclient.ini
+// （视频 / 录制 / 水印 / 网络与安全 / 日志 / 外观 / 关于）: values are read from
+// the ini when the dialog opens and written back as they change, so the file
+// and this page stay in sync; most items take effect after a restart.
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
-    SettingsDialog(const VideoSettings &video, const QString &themeName,
-                   QWidget *parent = nullptr);
+    explicit SettingsDialog(const QString &themeName, QWidget *parent = nullptr);
 
-    // Select a category by index (0 = 视频, 1 = 外观, 2 = 关于).
+    // Select a category by index (0 = 视频, ..., 最后一页 = 关于).
     void setPage(int index);
+    int pageCount() const;
 
 signals:
     void videoSettingsChanged(const zp::VideoSettings &settings);
     void themeChanged(const QString &name);
 
 private:
+    QWidget *buildRecordPage();
+    QWidget *buildWatermarkPage();
+    QWidget *buildNetworkPage();
+    QWidget *buildLogPage();
     QWidget *buildAppearancePage(const QString &themeName);
     QWidget *buildAboutPage();
 
     QListWidget *m_nav = nullptr;
     QStackedWidget *m_stack = nullptr;
     VideoSettingsPage *m_video = nullptr;
-    QComboBox *m_theme = nullptr;
 };
 
 } // namespace zp

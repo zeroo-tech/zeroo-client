@@ -4,6 +4,8 @@
 #include <QPalette>
 #include <QFile>
 #include <QMap>
+#include <QDebug>
+#include <QRegularExpression>
 
 namespace zp {
 
@@ -26,10 +28,15 @@ ThemeTokens ThemeTokens::light()
     t.bgElevated = c("#FFFFFF");   // 层级 2：顶栏 / 底栏 / 卡片
     t.bgInput    = c("#F2F4F8");   // 层级 3：输入框 / 次级控件
     t.bgHover    = c("#E9ECF1");   // 悬停态
-    t.border       = c("#E4E8ED");
-    t.borderStrong = c("#CFD6DF");
-    t.divider      = c("#E9EDF2");
-    t.frameBorder  = c("#D6DCE4");
+    // 边框层级（浅色下必须和白色卡片/顶栏拉开，否则边界会"融进"背景）：
+    //   border       控件边界，对 #FFFFFF 约 1.4:1，看得见但不抢眼
+    //   borderStrong 悬停 / 聚焦 / 浮层边界，约 1.9:1
+    //   divider      结构分隔线（细），比画布色深一档
+    //   frameBorder  无边框窗口的外围描边
+    t.border       = c("#D2DAE3");
+    t.borderStrong = c("#B3BFCD");
+    t.divider      = c("#DBE1E9");
+    t.frameBorder  = c("#C3CDD9");
 
     t.text  = c("#1F2329");
     t.text2 = c("#646A73");
@@ -54,10 +61,10 @@ ThemeTokens ThemeTokens::light()
     // 视频窗格 / 胶囊角色色。
     // 空窗格：底色贴近画布、几乎无边框，让"空"安静后退；只有选中态才上蓝色。
     t.slotBg        = c("#EAEDF2");
-    t.slotBorder    = c("#E4E8ED");
+    t.slotBorder    = c("#D2DAE3");
     t.slotActiveBg  = QColor(37, 99, 235, 20);  // rgba(37,99,235,0.08)
     t.pillBg        = c("#F7F8FA");
-    t.pillBorder    = c("#E2E6EC");
+    t.pillBorder    = c("#D2DAE3");
     t.treeFolder    = c("#8492A6");
     t.treeDevice    = c("#2563EB");
     t.treeChannel   = c("#0D9488");
@@ -206,6 +213,10 @@ QString ThemeManager::buildStyleSheet() const
     // Template placeholders: %bgRoot%, %accent%, ... replaced by token values.
     QMap<QString, QString> rep;
     auto put = [&rep](const char *key, const QColor &col) {
+        if (!col.isValid()) {
+            // 某个预设漏给 token 赋值：否则会悄悄变成黑色，这里点出来。
+            qWarning().noquote() << "[theme] token not set:" << key;
+        }
         rep.insert(QStringLiteral("%%1%").arg(QString::fromLatin1(key)), col.name(QColor::HexArgb));
     };
     put("bgRoot", m_tokens.bgRoot);
@@ -245,6 +256,14 @@ QString ThemeManager::buildStyleSheet() const
 
     for (auto it = rep.constBegin(); it != rep.constEnd(); ++it) {
         qss.replace(it.key(), it.value());
+    }
+
+    // 自检：模板里出现未注册的 %token%（比如新增 token 忘了 put 到上面）时，
+    // Qt 会静默忽略整条规则，这里打日志点出来，避免样式"悄悄失效"。
+    static const QRegularExpression placeholder(QStringLiteral("%[A-Za-z][A-Za-z0-9]*%"));
+    auto matches = placeholder.globalMatch(qss);
+    while (matches.hasNext()) {
+        qWarning().noquote() << "[theme] unresolved QSS placeholder:" << matches.next().captured(0);
     }
     return qss;
 }

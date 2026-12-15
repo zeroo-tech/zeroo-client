@@ -6,10 +6,7 @@
 #include <QLabel>
 #include <QComboBox>
 #include <QCheckBox>
-#include <QLineEdit>
 #include <QSlider>
-#include <QPushButton>
-#include <QFileDialog>
 
 namespace zp {
 
@@ -35,13 +32,11 @@ VideoSettingsPage::VideoSettingsPage(QWidget *parent)
     m_hwdec->addItem(QStringLiteral("D3D11VA"), static_cast<int>(HwDecode::D3D11VA));
     m_hwdec->addItem(QStringLiteral("CUDA"), static_cast<int>(HwDecode::Cuda));
     m_hwdec->addItem(QStringLiteral("DXVA2"), static_cast<int>(HwDecode::Dxva2));
-    m_hwdec->addItem(QStringLiteral("VideoToolbox"), static_cast<int>(HwDecode::VideoToolbox));
-    m_hwdec->addItem(QStringLiteral("VAAPI"), static_cast<int>(HwDecode::Vaapi));
     hwRow->addWidget(hwLabel);
     hwRow->addWidget(m_hwdec, 1);
     root->addLayout(hwRow);
 
-    auto *hwHint = new QLabel(tr("非当前平台支持的模式会自动回退到安全路径，不会报错"), this);
+    auto *hwHint = new QLabel(tr("不支持的硬解模式会自动回退到软件解码，不会报错"), this);
     hwHint->setObjectName(QStringLiteral("VsHint"));
     root->addWidget(hwHint);
 
@@ -81,44 +76,12 @@ VideoSettingsPage::VideoSettingsPage(QWidget *parent)
     m_deinterlace = new QCheckBox(tr("去隔行（适用于隔行扫描源）"), this);
     root->addWidget(m_deinterlace);
 
-    // ===================== Subtitles =====================
-    auto *subTitle = new QLabel(tr("字幕"), this);
-    subTitle->setObjectName(QStringLiteral("VsGroupTitle"));
-    root->addWidget(subTitle);
-
-    m_subEnabled = new QCheckBox(tr("显示字幕"), this);
-    m_subEnabled->setChecked(true);
-    root->addWidget(m_subEnabled);
-
-    m_subAutoLoad = new QCheckBox(tr("自动加载影片同名外挂字幕"), this);
-    root->addWidget(m_subAutoLoad);
-
-    auto *fileRow = new QHBoxLayout();
-    auto *fileLabel = new QLabel(tr("外挂文件"), this);
-    fileLabel->setObjectName(QStringLiteral("VsFieldLabel"));
-    m_subFile = new QLineEdit(this);
-    m_subFile->setObjectName(QStringLiteral("VsCombo"));  // reuse combo styling for the field
-    m_subFile->setPlaceholderText(tr("选择 .srt/.ass 字幕文件（可选）"));
-    auto *browse = new QPushButton(tr("浏览…"), this);
-    browse->setObjectName(QStringLiteral("GhostBtn"));
-    browse->setCursor(Qt::PointingHandCursor);
-    fileRow->addWidget(fileLabel);
-    fileRow->addWidget(m_subFile, 1);
-    fileRow->addWidget(browse);
-    root->addLayout(fileRow);
-
     root->addStretch(1);
 
     // ===================== Wiring: live apply =====================
     connect(m_hwdec, QOverload<int>::of(&QComboBox::currentIndexChanged),
             this, &VideoSettingsPage::emitChanged);
     connect(m_deinterlace, &QCheckBox::toggled,
-            this, &VideoSettingsPage::emitChanged);
-    connect(m_subEnabled, &QCheckBox::toggled,
-            this, &VideoSettingsPage::emitChanged);
-    connect(m_subAutoLoad, &QCheckBox::toggled,
-            this, &VideoSettingsPage::emitChanged);
-    connect(m_subFile, &QLineEdit::textChanged,
             this, &VideoSettingsPage::emitChanged);
 
     auto wireSlider = [this](QSlider *sl, QLabel *val) {
@@ -131,15 +94,6 @@ VideoSettingsPage::VideoSettingsPage(QWidget *parent)
     wireSlider(m_contrast, m_contrastVal);
     wireSlider(m_saturation, m_saturationVal);
     wireSlider(m_hue, m_hueVal);
-
-    connect(browse, &QPushButton::clicked, this, [this]() {
-        const QString f = QFileDialog::getOpenFileName(
-            this, tr("选择字幕文件"), QString(),
-            tr("字幕文件 (*.srt *.ass *.ssa *.vtt);;所有文件 (*.*)"));
-        if (!f.isEmpty()) {
-            m_subFile->setText(f);
-        }
-    });
 }
 
 void VideoSettingsPage::setSettings(const VideoSettings &s)
@@ -147,9 +101,6 @@ void VideoSettingsPage::setSettings(const VideoSettings &s)
     m_settings = s;
     const QSignalBlocker bHwdec(m_hwdec);
     const QSignalBlocker bDeint(m_deinterlace);
-    const QSignalBlocker bSubEn(m_subEnabled);
-    const QSignalBlocker bSubAuto(m_subAutoLoad);
-    const QSignalBlocker bSubFile(m_subFile);
     const QSignalBlocker bBri(m_brightness);
     const QSignalBlocker bCon(m_contrast);
     const QSignalBlocker bSat(m_saturation);
@@ -168,9 +119,6 @@ void VideoSettingsPage::setSettings(const VideoSettings &s)
     m_contrastVal->setText(QString::number(s.filters.contrast));
     m_saturationVal->setText(QString::number(s.filters.saturation));
     m_hueVal->setText(QString::number(s.filters.hue));
-    m_subEnabled->setChecked(s.subtitle.enabled);
-    m_subAutoLoad->setChecked(s.subtitle.autoLoadInFolder);
-    m_subFile->setText(s.subtitle.externalFile);
 }
 
 void VideoSettingsPage::emitChanged()
@@ -182,9 +130,6 @@ void VideoSettingsPage::emitChanged()
     s.filters.contrast = m_contrast->value();
     s.filters.saturation = m_saturation->value();
     s.filters.hue = m_hue->value();
-    s.subtitle.enabled = m_subEnabled->isChecked();
-    s.subtitle.autoLoadInFolder = m_subAutoLoad->isChecked();
-    s.subtitle.externalFile = m_subFile->text().trimmed();
     m_settings = s;
     emit settingsChanged(s);
 }

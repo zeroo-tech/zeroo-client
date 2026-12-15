@@ -16,8 +16,9 @@ QT_END_NAMESPACE
 namespace zp {
 
 // The "视频" settings page: hardware decoding, picture adjustments and
-// subtitles. Embeds into SettingsDialog as one category. Emits settingsChanged
-// live so the caller can push it straight to the grid/engine.
+// deinterlace (mirrors the [video] section of zclient.ini). Embeds into
+// SettingsDialog as one category. Emits settingsChanged live so the caller can
+// push it straight to the grid/engine.
 class VideoSettingsPage : public QWidget {
     Q_OBJECT
 public:
@@ -44,10 +45,6 @@ private:
     QLabel *m_saturationVal = nullptr;
     QLabel *m_hueVal = nullptr;
     QCheckBox *m_deinterlace = nullptr;
-
-    QCheckBox *m_subEnabled = nullptr;
-    QCheckBox *m_subAutoLoad = nullptr;
-    QLineEdit *m_subFile = nullptr;
 };
 
 } // namespace zp

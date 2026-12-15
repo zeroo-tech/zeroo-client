@@ -1,5 +1,7 @@
 #include "app/SessionManager.h"
 
+#include "config/app_config.h"
+
 #include <QByteArray>
 #include <QSettings>
 
@@ -108,6 +110,12 @@ void SessionManager::setLastLayout(int index)
 
 QString SessionManager::theme() const
 {
+    // zclient.ini 的 [ui] theme 优先（与设置页 / 配置文件双向同步）；
+    // ini 里没有时退回 QSettings 里保存的旧值。
+    const QString iniTheme = AppConfig::instance().theme();
+    if (!iniTheme.isEmpty()) {
+        return iniTheme;
+    }
     QSettings s;
     return s.value("ui/theme", QStringLiteral("light")).toString();
 }
@@ -116,6 +124,7 @@ void SessionManager::setTheme(const QString &name)
 {
     QSettings s;
     s.setValue("ui/theme", name);
+    AppConfig::instance().setTheme(name);
 }
 
 QString SessionManager::serverAlias() const

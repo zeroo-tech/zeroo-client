@@ -12,6 +12,17 @@ namespace zp {
 // All visual parameters as plain data so they can be swapped at runtime and
 // persisted. Two built-in presets: "light" (default, aligned with the web
 // platform's blue/white) and "dark".
+//
+// 分层约定（改颜色前先看这里）：
+//   1. 画布/容器明度阶梯 bgRoot < bgPanel < bgElevated，靠明度差分层。
+//   2. 边框分三档，语义不同，不要混用：
+//        border       —— 控件边界（输入框、按钮、卡片），必须在 bgElevated /
+//                        bgPanel 上都看得见（浅色下对 #FFFFFF 至少约 1.4:1）。
+//        borderStrong —— 悬停 / 聚焦 / 浮层边界，比 border 更深一档。
+//        divider      —— 结构细线（列表行、面板分隔），允许比 border 浅。
+//   3. 角色色（slot*/pill*/segmented*/timeline*/tree*）只给自绘控件和
+//      特定组件用，不要拿 border 去凑。
+//   4. 每个字段都必须显式赋值：ThemeManager 会对未赋值的颜色打警告。
 struct ThemeTokens {
     QString name;                 // "light" | "dark"
 

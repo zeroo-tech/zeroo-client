@@ -9,6 +9,7 @@
 #include <QListWidget>
 #include <QSlider>
 #include <QStackedWidget>
+#include <QStyle>
 #include <QTabBar>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -25,7 +26,8 @@ PtzPanel::PtzPanel(QWidget *parent)
     const ThemeTokens t = ThemeManager::instance().tokens();
 
     // ---- Header: 云台控制 ----
-    auto *head = new QWidget(this);
+    auto *head = new QFrame(this);
+    head->setObjectName(QStringLiteral("PtzHead"));
     auto *hl = new QHBoxLayout(head);
     hl->setContentsMargins(16, 0, 16, 0);
     auto *title = new QLabel(tr("云台控制"), head);
@@ -33,7 +35,6 @@ PtzPanel::PtzPanel(QWidget *parent)
     hl->addWidget(title);
     hl->addStretch(1);
     head->setFixedHeight(52);
-    head->setStyleSheet(QStringLiteral("border-bottom:1px solid %1;").arg(t.divider.name()));
 
     // ---- Target line (hidden until a channel is selected) ----
     m_target = new QLabel(this);
@@ -282,24 +283,27 @@ void PtzPanel::setTarget(const ChannelRef &ch, const QString &name, bool ptzCapa
     m_name = name;
     m_ptzEnabled = ch.isValid() && ptzCapable;
 
-    const ThemeTokens t = ThemeManager::instance().tokens();
     if (!ch.isValid()) {
         m_target->setText(QString());
+        m_target->setProperty("state", QString());
         m_target->setVisible(false);
         m_notice->setText(tr("请先选择一路通道，再使用云台控制"));
         m_notice->setVisible(true);
     } else if (ptzCapable) {
         m_target->setText(name.isEmpty() ? ch.channelId : name);
-        m_target->setStyleSheet(QStringLiteral("color:%1;font-size:12.5px;font-weight:600;").arg(t.accent.name()));
+        m_target->setProperty("state", QStringLiteral("ok"));
         m_target->setVisible(true);
         m_notice->setVisible(false);
     } else {
         m_target->setText(name.isEmpty() ? ch.channelId : name);
-        m_target->setStyleSheet(QStringLiteral("color:%1;font-size:12px;").arg(t.text2.name()));
+        m_target->setProperty("state", QStringLiteral("bad"));
         m_target->setVisible(true);
         m_notice->setText(tr("当前通道不支持 PTZ，请换用支持云台的通道"));
         m_notice->setVisible(true);
     }
+    // 动态属性变了不会自动重算样式，手动重新 polish 一次。
+    m_target->style()->unpolish(m_target);
+    m_target->style()->polish(m_target);
     updateEnabled();
 
     // 云台/预置位只在用户显式操作时拉取：这里只清掉上一个通道的列表，

@@ -901,10 +901,16 @@ void PlayerWindow::buildUi()
 
 void PlayerWindow::openSettings()
 {
-    SettingsDialog dlg(m_grid ? m_grid->videoSettings() : VideoSettings(),
-                       ThemeManager::instance().presetName(), this);
-    if (qEnvironmentVariable("ZP_SETTINGS") == QLatin1String("about")) {
-        dlg.setPage(2);   // dev: capture the about page headlessly
+    SettingsDialog dlg(ThemeManager::instance().presetName(), this);
+    const QString settingsPage = qEnvironmentVariable("ZP_SETTINGS");
+    if (settingsPage == QLatin1String("about")) {
+        dlg.setPage(dlg.pageCount() - 1);   // dev: capture the about page headlessly
+    } else {
+        bool ok = false;
+        const int idx = settingsPage.toInt(&ok);
+        if (ok) {
+            dlg.setPage(idx);               // dev: capture a specific page headlessly
+        }
     }
     connect(&dlg, &SettingsDialog::videoSettingsChanged, this,
             [this](const VideoSettings &s) {

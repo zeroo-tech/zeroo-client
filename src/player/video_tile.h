@@ -113,6 +113,8 @@ protected:
 
 private:
     void setState(State state, const QString &text);
+    // 状态文字颜色取自主题 token（状态变化 / 切换主题时都要重刷）。
+    void applyStatusColor();
     void refreshSelectionStyle();
     void updateSelectionRing();
     void updateMuteUi();

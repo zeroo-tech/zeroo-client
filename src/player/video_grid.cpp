@@ -1,5 +1,6 @@
 #include "player/video_grid.h"
 #include "player/video_tile.h"
+#include "config/app_config.h"
 #include "ui/icons.h"
 #include "ui/theme.h"
 
@@ -34,6 +35,8 @@ VideoGrid::VideoGrid(QWidget *parent)
     : QWidget(parent)
 {
     setObjectName(QStringLiteral("VideoArea"));
+    // 启动时从 zclient.ini 的 [video] 读取解码/画面设置（设置页写入，重启生效）。
+    m_settings = AppConfig::instance().videoSettings();
 
     m_empty = new QWidget(this);
     m_empty->setObjectName(QStringLiteral("GridEmpty"));

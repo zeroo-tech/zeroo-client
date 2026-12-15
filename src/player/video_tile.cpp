@@ -360,6 +360,8 @@ VideoTile::VideoTile(const ChannelRef &ch, const QString &name, bool ptzCapable,
     // 这里手动重绘一次，保证浅色主题深图标 / 深色主题浅图标。
     connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
             this, &VideoTile::refreshFooterIcons);
+    connect(&ThemeManager::instance(), &ThemeManager::themeChanged,
+            this, &VideoTile::applyStatusColor);
 
     auto *vl = new QVBoxLayout(this);
     vl->setContentsMargins(0, 0, 0, 0);
@@ -787,6 +789,20 @@ void VideoTile::showFailed(const QString &text)
     }
 }
 
+void VideoTile::applyStatusColor()
+{
+    const ThemeTokens &t = ThemeManager::instance().tokens();
+    QColor color = t.muted;
+    switch (m_state) {
+    case Connecting: color = t.warning; break;
+    case Playing:    color = t.success; break;
+    case Failed:     color = t.danger; break;
+    case Idle:
+    default:         color = t.muted; break;
+    }
+    m_status->setStyleSheet(QStringLiteral("color:%1;").arg(color.name()));
+}
+
 void VideoTile::setState(State state, const QString &text)
 {
     if (m_state != state) {
@@ -796,16 +812,8 @@ void VideoTile::setState(State state, const QString &text)
                           << (text.isEmpty() ? QString() : QStringLiteral("(%1)").arg(text));
     }
     m_state = state;
-    QString color;
-    switch (state) {
-    case Connecting: color = QStringLiteral("#F59E0B"); break;
-    case Playing:    color = QStringLiteral("#22C55E"); break;
-    case Failed:     color = QStringLiteral("#EF4444"); break;
-    case Idle:
-    default:         color = QStringLiteral("#9AA1AB"); break;
-    }
     m_status->setText(QString::fromUtf8("● %1").arg(text));
-    m_status->setStyleSheet(QStringLiteral("color:%1;").arg(color));
+    applyStatusColor();
 
     m_overlayText->setText(text);
     m_retryBtn->setVisible(state == Failed);
