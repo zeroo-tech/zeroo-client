@@ -1158,7 +1158,7 @@ void VideoTile::buildControlBar()
     auto *closeBtn = new QToolButton(m_footer);
     closeBtn->setObjectName(QStringLiteral("BarBtn"));
     closeBtn->setProperty("role", QStringLiteral("close"));
-    dressFooter(closeBtn, icons::Close, true);
+    dressFooter(closeBtn, icons::CloseAlt, true);
     closeBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
     closeBtn->setToolTip(tr("关闭通道"));
     closeBtn->setCursor(Qt::PointingHandCursor);
@@ -1318,13 +1318,20 @@ void VideoTile::setAspectMode(zp::AspectMode mode)
     updateRatioTrigger();   // 触发按钮图标跟随当前模式
 }
 
-// 触发按钮：固定使用「画面尺寸」入口图标（框 + 角标），点击弹出四档面板。
+// 触发按钮：与网页端一致，直接显示当前画面尺寸的图标（4:3 / 16:9 / 原始比例 /
+// 自适应），点击弹出四档面板。
 void VideoTile::updateRatioTrigger()
 {
     if (!m_ratioBtn) {
         return;
     }
-    const icons::Glyph g = icons::AspectTrigger;
+    icons::Glyph g = icons::Aspect43;
+    switch (m_aspectMode) {
+    case AspectMode::Fit:      g = icons::AspectFit;  break;
+    case AspectMode::Stretch:  g = icons::AspectFill; break;
+    case AspectMode::Ratio169: g = icons::Aspect169;  break;
+    case AspectMode::Ratio43:  g = icons::Aspect43;   break;
+    }
     m_ratioBtn->setProperty("zGlyph", int(g));
     m_ratioBtn->setIcon(themedBarGlyph(g, false, 16));
     m_ratioBtn->setToolTip(tr("画面尺寸"));

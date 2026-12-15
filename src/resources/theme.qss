@@ -889,13 +889,32 @@ QToolButton#PtzDirBtn:hover { border-color: %accent%; color: %accent%; backgroun
 QToolButton#PtzDirBtn:pressed { background: %accentSoft%; border-color: %accent%; color: %accent%; }
 QToolButton#PtzDirBtn:disabled { color: %muted%; border-color: %border%; background: %bgInput%; }
 
+/* 云台变倍胶囊（网页 PTZ 面板样式） */
+QFrame#PtzPill {
+    background: %bgInput%;
+    border: 1px solid %border%;
+    border-radius: 15px;
+}
+QFrame#PtzPillSep { border-left: 1px dashed %border%; }
+QToolButton#PtzPillBtn {
+    background: transparent;
+    border: none;
+    border-radius: 12px;
+    padding: 0;
+}
+QToolButton#PtzPillBtn:hover { background: %accentSoft%; }
+QToolButton#PtzPillBtn:pressed { background: %accentSoft%; }
+QToolButton#PtzPillBtn:disabled { background: transparent; }
+
+QLabel#PtzSpeedHint { color: %muted%; font-size: 11px; }
+
 QTabBar#PtzTabs { background: transparent; }
 QTabBar#PtzTabs::tab {
     background: transparent;
     border: none;
     border-bottom: 2px solid transparent;
     color: %text2%;
-    padding: 7px 14px;
+    padding: 7px 8px;
     font-size: 12.5px;
 }
 QTabBar#PtzTabs::tab:hover { color: %text%; }

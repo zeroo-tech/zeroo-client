@@ -583,7 +583,7 @@ void PlayerWindow::buildUi()
         connect(m_recordBtn, &QToolButton::clicked, this, &PlayerWindow::toggleRecord);
         lo->addWidget(m_recordBtn);
 
-        m_globalCloseBtn = mkFooter(icons::Close, tr("全部关闭"), "close");
+        m_globalCloseBtn = mkFooter(icons::CloseAlt, tr("全部关闭"), "close");
         connect(m_globalCloseBtn, &QToolButton::clicked, this, &PlayerWindow::onCloseAll);
 
         lo->addStretch(1);

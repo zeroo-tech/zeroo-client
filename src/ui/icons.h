@@ -37,7 +37,8 @@ QPixmap playPause(bool playing, const QColor &color, int size = 16);
 // (Zeroo Client, 32-unit brand grid).
 QPixmap appLogo(int size);
 
-// Stroked line icons (24x24 grid), theme-colored.
+// Line / filled icons (24x24 grid), theme-colored. The filled variants are
+// ported from the Zeroo web player icon font (icons.cpp: webGlyphData).
 enum Glyph {
     User, Lock, Eye, Gear, Search, Grid1, Grid4, Grid9,
     Close, Expand, Refresh, ChevronDown, ArrowRight, Sun, Moon,
@@ -52,14 +53,14 @@ enum Glyph {
     Wave,        // waveform with slash: 语音降噪
     SearchClock, // magnifier with clock: 智能检索
     Export,      // arrow into tray: 导出证据
-    Snapshot,    // line camera: 抓图
+    Snapshot,    // camera: 抓图（网页端同款）
     VolumeOn,    // speaker with sound arcs: 有声
     VolumeOff,   // crossed-out speaker: 静音
     SampleFrame, // sample box + centre crosshair: 采集样本
-    AspectFit,   // frame + inner fit rect: 画面比例 / 原始(自适应)
-    AspectFill,  // frame + outward arrows: 铺满窗口
-    Aspect169,   // wide 16:9 rectangle: 16:9
-    Aspect43,    // squarer 4:3 rectangle: 4:3
+    AspectFit,   // boxed original-ratio mark: 原始比例
+    AspectFill,  // boxed auto-fit mark: 自适应
+    Aspect169,   // boxed "16:9": 16:9
+    Aspect43,    // boxed "4:3": 4:3
     AspectTrigger, // frame + corner ticks: 画面尺寸（工具栏入口）
     Person,      // head + shoulders: 检查目标·人
     Car,         // car silhouette: 检查目标·车
@@ -85,9 +86,16 @@ enum Glyph {
     Brain,       // brain + magnifier: AI 标注与训练（细线）
     Clock,       // circle + hands: 录像回放
     VideoCam,    // video camera: 实时预览
-    RecordCam,   // camera + record dot: 单路录制
+    RecordCam,   // circle + record dot: 单路录制
     RecordStop,  // filled stop square: 录制中/停止
-    GlobalRecord // stacked cameras: 全局多路录制
+    GlobalRecord, // stacked cameras: 全局多路录制
+    CloseAlt,    // filled ×: 关闭（网页控制条样式）
+    // Web PTZ panel glyphs (from the web PTZ icon font): solid direction
+    // triangles, rotate hub, zoom magnifiers, and the tab icons.
+    PtzDirUp, PtzDirDown, PtzDirLeft, PtzDirRight,
+    PtzDirUpLeft, PtzDirUpRight, PtzDirDownLeft, PtzDirDownRight,
+    PtzRotate, PtzZoomIn, PtzZoomOut,
+    PtzPreset, PtzCruise, PtzTrack
 };
 QPixmap glyph(Glyph g, const QColor &color, int size = 18);
 

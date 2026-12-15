@@ -1,4 +1,5 @@
 #include "ui/ptz_joystick.h"
+#include "ui/icons.h"
 #include "ui/theme.h"
 
 #include <QMouseEvent>
@@ -8,35 +9,6 @@
 #include <QtMath>
 
 namespace zp {
-
-namespace {
-
-// Draw a rounded chevron pointing "up" (toward -y), centered at `at`, rotated by
-// `rotDeg` clockwise. `size` is the chevron box in pixels.
-void drawChevron(QPainter &p, const QPointF &at, qreal rotDeg, qreal size,
-                 const QColor &color, qreal strokeW)
-{
-    p.save();
-    p.translate(at);
-    p.rotate(rotDeg);
-    const qreal k = size / 24.0;
-    p.scale(k, k);
-
-    QPainterPath chevron;
-    chevron.moveTo(-5.0, 1.6);
-    chevron.lineTo(0.0, -3.6);
-    chevron.lineTo(5.0, 1.6);
-
-    QPen pen(color, strokeW);
-    pen.setJoinStyle(Qt::RoundJoin);
-    pen.setCapStyle(Qt::RoundCap);
-    p.setPen(pen);
-    p.setBrush(Qt::NoBrush);
-    p.drawPath(chevron);
-    p.restore();
-}
-
-} // namespace
 
 PtzJoystick::PtzJoystick(QWidget *parent)
     : QWidget(parent)
@@ -99,6 +71,7 @@ void PtzJoystick::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
+    p.setRenderHint(QPainter::SmoothPixmapTransform, true);
 
     const ThemeTokens t = ThemeManager::instance().tokens();
     const bool on = isEnabled();
@@ -124,22 +97,23 @@ void PtzJoystick::paintEvent(QPaintEvent *)
     p.setPen(QPen(edge, 1.4));
     p.drawEllipse(disc);
 
-    // Inner guide ring just inside the chevron band.
-    p.setPen(QPen(edge, 1.0));
-    const qreal guide = r * 0.90;
-    p.drawEllipse(QRectF(c.x() - guide, c.y() - guide, guide * 2, guide * 2));
-
-    // ---- 8 directional chevrons ----
-    const qreal chevR = r * 0.66;
-    const qreal chevSize = qMax(14.0, r * 0.34);
+    // ---- 8 direction triangles (web PTZ icon font) ----
+    static const icons::Glyph kDir[8] = {
+        icons::PtzDirUp,    icons::PtzDirUpRight,
+        icons::PtzDirRight, icons::PtzDirDownRight,
+        icons::PtzDirDown,  icons::PtzDirDownLeft,
+        icons::PtzDirLeft,  icons::PtzDirUpLeft,
+    };
+    const qreal ring = r * 0.62;
+    const int glyphPx = qMax(14, qRound(r * 0.30));   // web: 24 px in a 174 px pad
     for (int i = 0; i < 8; ++i) {
         const qreal a = qDegreesToRadians(i * 45.0);
-        const QPointF at(c.x() + chevR * std::sin(a), c.y() - chevR * std::cos(a));
+        const QPointF at(c.x() + ring * std::sin(a), c.y() - ring * std::cos(a));
         const bool hot = on && ((m_pressed && m_dir == i) || (!m_pressed && m_hover == i));
 
         if (hot) {
-            // Soft accent glow behind the active chevron.
-            QRadialGradient glow(at, chevSize * 0.95);
+            // Soft accent glow behind the active direction.
+            QRadialGradient glow(at, glyphPx * 0.85);
             QColor g = t.accent;
             g.setAlpha(m_pressed ? 120 : 70);
             glow.setColorAt(0.0, g);
@@ -147,29 +121,31 @@ void PtzJoystick::paintEvent(QPaintEvent *)
             glow.setColorAt(1.0, g);
             p.setPen(Qt::NoPen);
             p.setBrush(glow);
-            p.drawEllipse(at, chevSize * 0.95, chevSize * 0.95);
+            p.drawEllipse(at, glyphPx * 0.85, glyphPx * 0.85);
         }
 
         const QColor chevColor = hot ? t.accent : ink;
-        drawChevron(p, at, i * 45.0, chevSize, chevColor, qMax(1.8, chevSize * 0.16));
+        const QPixmap pm = icons::glyph(kDir[i], chevColor, glyphPx);
+        p.drawPixmap(QPointF(at.x() - glyphPx / 2.0, at.y() - glyphPx / 2.0), pm);
     }
 
-    // ---- Center hub (acts as Stop) ----
-    const qreal hubR = r * 0.30;
+    // ---- Center hub: web shows the auto-rotate mark here; our platform has
+    // no auto-rotate command, so the hub keeps its "stop" behaviour ----
     const bool hubHot = on && (m_pressed ? m_dir < 0 : m_hubHover);
-    QRadialGradient hubGrad(c, hubR);
-    hubGrad.setColorAt(0.0, t.bgElevated);
-    hubGrad.setColorAt(1.0, t.bgInput);
-    p.setPen(QPen(hubHot ? t.accent : edge, hubHot ? 1.6 : 1.2));
-    p.setBrush(hubGrad);
-    p.drawEllipse(c, hubR, hubR);
-
-    // Stop glyph: a small rounded square.
-    const qreal sq = hubR * 0.82;
-    QRectF sqr(c.x() - sq / 2, c.y() - sq / 2, sq, sq);
-    p.setPen(Qt::NoPen);
-    p.setBrush(hubHot ? t.accent : (on ? t.text2 : t.muted));
-    p.drawRoundedRect(sqr, sq * 0.16, sq * 0.16);
+    if (hubHot) {
+        QRadialGradient glow(c, glyphPx * 0.9);
+        QColor g = t.accent;
+        g.setAlpha(m_pressed ? 120 : 70);
+        glow.setColorAt(0.0, g);
+        g.setAlpha(0);
+        glow.setColorAt(1.0, g);
+        p.setPen(Qt::NoPen);
+        p.setBrush(glow);
+        p.drawEllipse(c, glyphPx * 0.9, glyphPx * 0.9);
+    }
+    const QPixmap hubPm = icons::glyph(icons::PtzRotate,
+                                       hubHot ? t.accent : ink, glyphPx);
+    p.drawPixmap(QPointF(c.x() - glyphPx / 2.0, c.y() - glyphPx / 2.0), hubPm);
 }
 
 void PtzJoystick::mousePressEvent(QMouseEvent *event)

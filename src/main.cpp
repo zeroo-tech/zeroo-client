@@ -225,6 +225,12 @@ private:
         });
         m_player->show();
 
+        // Dev: ZP_DEMO_FILL=<n> opens n demo tiles so headless screenshots
+        // (ZP_SHOT) can capture the per-tile control bar.
+        if (const int demoCount = qEnvironmentVariableIntValue("ZP_DEMO_FILL")) {
+            m_player->fillDemo(QUrl(), demoCount);
+        }
+
         if (m_login) {
             m_login->deleteLater();
             m_login = nullptr;

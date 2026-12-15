@@ -11,6 +11,8 @@
 #include <QLinearGradient>
 #include <QRadialGradient>
 #include <QtMath>
+#include <QHash>
+#include <cstdlib>
 
 namespace zp {
 namespace icons {
@@ -506,6 +508,155 @@ void strokePath(QPainter &p, const QPainterPath &path, const QColor &col, qreal 
 
 } // namespace
 
+namespace {
+
+// Path outlines lifted from the Zeroo web player icon font ("ic" face).
+// Normalised onto the same 24-unit design grid as the stroked glyph set
+// (x * 0.024, 24 - y * 0.024); only absolute M/L/H/V/Q/Z commands.
+const char *webGlyphData(Glyph g)
+{
+    switch (g) {
+    case VolumeOff: return "M16.01 12Q16.01 12.84 15.77 13.66L16.56 14.42Q16.99 13.25 16.99 12Q17.02 10.61 16.46 9.32Q15.91 8.04 14.9 7.08Q14.76 6.94 14.56 6.95Q14.35 6.96 14.21 7.1Q14.06 7.25 14.08 7.45Q14.09 7.66 14.23 7.8Q15.1 8.62 15.55 9.72Q16.01 10.82 16.01 12ZM12 17.5 7.46 13.99H4.99V10.01H7.46L7.7 9.82L6.89 9H4.99Q4.58 9 4.3 9.29Q4.01 9.58 4.01 10.01V13.99Q4.01 14.42 4.3 14.71Q4.58 15 4.99 15H7.13L12.19 18.89Q12.36 19.03 12.56 19Q12.77 18.96 12.89 18.82Q13.01 18.67 12.98 18.5H13.01V15.12L12 14.11ZM19.01 12Q19.01 14.06 18 15.86L18.72 16.61Q19.85 14.74 19.98 12.61Q20.11 10.49 19.3 8.51Q18.48 6.53 16.82 5.14Q16.58 4.94 16.32 5.04Q16.06 5.14 16 5.42Q15.94 5.71 16.18 5.88Q17.52 7.03 18.26 8.63Q19.01 10.22 19.01 12ZM12 6.5V9.89L13.01 10.87V5.5H12.98Q13.01 5.33 12.89 5.18Q12.77 5.04 12.56 5Q12.36 4.97 12.19 5.11L9.38 7.27L10.1 7.97ZM16.1 18.82Q16.22 18.96 16.42 18.98Q16.61 19.01 16.78 18.89L16.08 18.22Q15.98 18.34 16 18.5Q16.01 18.67 16.1 18.82ZM14.21 16.92Q14.33 17.04 14.52 17.06Q14.71 17.09 14.86 16.97L14.16 16.3Q14.06 16.44 14.08 16.61Q14.09 16.78 14.21 16.92ZM5.86 5.14Q5.71 4.99 5.51 5Q5.3 5.02 5.16 5.16Q5.02 5.3 5 5.51Q4.99 5.71 5.14 5.86L18.14 18.86Q18.29 19.01 18.49 19Q18.7 18.98 18.84 18.84Q18.98 18.7 19 18.49Q19.01 18.29 18.86 18.14Z";
+    case VolumeOn: return "M16.82 5.14Q16.58 4.94 16.32 5.04Q16.06 5.14 16 5.42Q15.94 5.71 16.18 5.88Q17.52 7.03 18.26 8.63Q19.01 10.22 19.01 12Q19.01 13.78 18.26 15.37Q17.52 16.97 16.18 18.12Q15.94 18.29 16 18.58Q16.06 18.86 16.32 18.96Q16.58 19.06 16.82 18.86Q18.34 17.59 19.16 15.79Q19.99 13.99 19.99 12Q19.99 10.01 19.16 8.21Q18.34 6.41 16.82 5.14ZM12.89 5.18Q12.77 5.04 12.56 5Q12.36 4.97 12.19 5.11L7.13 9H4.99Q4.58 9 4.3 9.29Q4.01 9.58 4.01 10.01V13.99Q4.01 14.42 4.3 14.71Q4.58 15 4.99 15H7.13L12.19 18.89Q12.36 19.03 12.56 19Q12.77 18.96 12.89 18.82Q13.01 18.67 12.98 18.5H13.01V5.5H12.98Q13.01 5.33 12.89 5.18ZM12 17.47 7.46 13.99H4.99V10.01H7.46L12 6.5ZM14.9 7.08Q14.76 6.94 14.56 6.95Q14.35 6.96 14.21 7.1Q14.06 7.25 14.08 7.45Q14.09 7.66 14.23 7.8Q15.07 8.64 15.54 9.73Q16.01 10.82 16.01 12.01Q16.01 13.2 15.54 14.29Q15.07 15.38 14.23 16.2Q14.09 16.34 14.08 16.55Q14.06 16.75 14.21 16.91Q14.35 17.06 14.56 17.08Q14.76 17.09 14.9 16.94Q15.91 15.96 16.45 14.68Q16.99 13.39 16.99 12Q16.99 10.61 16.45 9.32Q15.91 8.04 14.9 7.08Z";
+    case Magnify: return "M10.51 4.01Q12.26 4.01 13.75 4.88Q15.24 5.76 16.12 7.25Q16.99 8.74 16.99 10.51Q16.99 11.69 16.58 12.78Q16.18 13.87 15.43 14.74L19.51 18.79Q19.66 18.94 19.66 19.14Q19.66 19.34 19.5 19.5Q19.34 19.66 19.14 19.66Q18.94 19.66 18.79 19.51L14.74 15.43Q13.87 16.18 12.78 16.58Q11.69 16.99 10.51 16.99Q8.74 16.99 7.25 16.12Q5.76 15.24 4.88 13.75Q4.01 12.26 4.01 10.5Q4.01 8.74 4.88 7.25Q5.76 5.76 7.25 4.88Q8.74 4.01 10.51 4.01ZM10.51 4.99Q9 4.99 7.74 5.74Q6.48 6.48 5.74 7.74Q4.99 9 4.99 10.5Q4.99 12 5.74 13.26Q6.48 14.52 7.74 15.26Q9 16.01 10.5 16.01Q12 16.01 13.26 15.26Q14.52 14.52 15.26 13.26Q16.01 12 16.01 10.5Q16.01 9 15.26 7.74Q14.52 6.48 13.26 5.74Q12 4.99 10.51 4.99ZM10.51 7.01Q10.7 7.01 10.85 7.15Q10.99 7.3 10.99 7.49V10.01H13.51Q13.7 10.01 13.85 10.15Q13.99 10.3 13.99 10.5Q13.99 10.7 13.85 10.85Q13.7 10.99 13.49 10.99H10.99V13.49Q10.99 13.7 10.85 13.85Q10.7 13.99 10.5 13.99Q10.3 13.99 10.15 13.85Q10.01 13.7 10.01 13.51V10.99H7.51Q7.3 10.99 7.15 10.85Q7.01 10.7 7.01 10.5Q7.01 10.3 7.15 10.15Q7.3 10.01 7.49 10.01H10.01V7.49Q10.01 7.3 10.15 7.15Q10.3 7.01 10.51 7.01Z";
+    case Snapshot: return "M12 7.99Q10.92 7.99 10 8.53Q9.07 9.07 8.53 10Q7.99 10.92 7.99 12Q7.99 13.08 8.53 14Q9.07 14.93 10 15.47Q10.92 16.01 12 16.01Q13.08 16.01 14 15.47Q14.93 14.93 15.47 14Q16.01 13.08 16.01 12Q16.01 11.21 15.7 10.48Q15.38 9.74 14.82 9.18Q14.26 8.62 13.52 8.3Q12.79 7.99 12 7.99ZM12 15Q11.18 15 10.5 14.59Q9.82 14.18 9.41 13.5Q9 12.82 9 12Q9 11.18 9.41 10.5Q9.82 9.82 10.5 9.41Q11.18 9 12 9Q12.82 9 13.5 9.41Q14.18 9.82 14.59 10.5Q15 11.18 15 12Q15 12.6 14.77 13.15Q14.54 13.7 14.12 14.12Q13.7 14.54 13.15 14.77Q12.6 15 12 15ZM19.01 7.01H16.7L14.86 5.14Q14.71 4.99 14.5 4.99H9.5Q9.29 4.99 9.14 5.14L7.3 7.01H4.99Q4.58 7.01 4.3 7.3Q4.01 7.58 4.01 7.99V16.99Q4.01 17.42 4.3 17.71Q4.58 18 4.99 18H19.01Q19.42 18 19.7 17.71Q19.99 17.42 19.99 16.99V7.99Q19.99 7.58 19.7 7.3Q19.42 7.01 19.01 7.01ZM19.01 16.99H4.99V7.99H7.51Q7.7 7.99 7.85 7.85L9.7 6H14.3L16.15 7.85Q16.3 7.99 16.51 7.99H19.01ZM12 10.01Q11.16 10.01 10.58 10.58Q10.01 11.16 10.01 12Q10.01 12.22 10.15 12.36Q10.3 12.5 10.5 12.5Q10.7 12.5 10.85 12.36Q10.99 12.22 10.99 12Q10.99 11.59 11.29 11.29Q11.59 10.99 12 10.99Q12.22 10.99 12.36 10.85Q12.5 10.7 12.5 10.5Q12.5 10.3 12.36 10.15Q12.22 10.01 12 10.01Z";
+    case Aspect43: return "M19.99 4.99Q20.42 4.99 20.71 5.29Q21 5.59 21 6V19.01Q21 19.42 20.71 19.7Q20.42 19.99 19.99 19.99H4.01Q3.58 19.99 3.29 19.7Q3 19.42 3 19.01V6Q3 5.59 3.29 5.29Q3.58 4.99 4.01 4.99ZM19.99 6H4.01V19.01H19.99ZM7.01 7.99V13.01H9V7.99H10.01V13.01H10.99V13.99H10.01V16.99H9V13.99H6V7.99ZM18 7.99V16.99H13.99V16.01H16.99V13.01H13.99V12H16.99V9H13.99V7.99ZM13.01 15V16.01H12V15ZM13.01 9V10.01H12V9Z";
+    case Aspect169: return "M19.99 4.99Q20.42 4.99 20.71 5.29Q21 5.59 21 6V19.01Q21 19.42 20.71 19.7Q20.42 19.99 19.99 19.99H4.01Q3.58 19.99 3.29 19.7Q3 19.42 3 19.01V6Q3 5.59 3.29 5.29Q3.58 4.99 4.01 4.99ZM19.99 6H4.01V19.01H19.99ZM10.99 7.99V9H7.99V12H10.99V16.99H7.01V7.99ZM6 7.99V16.99H4.99V7.99ZM18 7.99V16.99H13.99V16.01H16.99V13.01H13.99V7.99ZM10.01 13.01H7.99V16.01H10.01ZM13.01 15V16.01H12V15ZM16.99 9H15V12H16.99ZM13.01 9V10.01H12V9Z";
+    case AspectFit: return "M19.99 4.99Q20.42 4.99 20.71 5.29Q21 5.59 21 6V19.01Q21 19.42 20.71 19.7Q20.42 19.99 19.99 19.99H4.01Q3.58 19.99 3.29 19.7Q3 19.42 3 19.01V6Q3 5.59 3.29 5.29Q3.58 4.99 4.01 4.99ZM19.99 6H4.01V19.01H19.99ZM16.99 7.99Q17.42 7.99 17.71 8.29Q18 8.59 18 9V16.01Q18 16.42 17.71 16.7Q17.42 16.99 16.99 16.99H7.01Q6.58 16.99 6.29 16.7Q6 16.42 6 16.01V9Q6 8.59 6.29 8.29Q6.58 7.99 7.01 7.99ZM16.99 9H7.01V16.01H16.99Z";
+    case AspectFill: return "M19.99 4.99Q20.42 4.99 20.71 5.29Q21 5.59 21 6V19.01Q21 19.42 20.71 19.7Q20.42 19.99 19.99 19.99H4.01Q3.58 19.99 3.29 19.7Q3 19.42 3 19.01V6Q3 5.59 3.29 5.29Q3.58 4.99 4.01 4.99ZM19.99 6H4.01V19.01H19.99ZM15 7.99Q15.41 7.99 15.71 8.29Q16.01 8.59 16.01 9V16.01Q16.01 16.42 15.71 16.7Q15.41 16.99 15 16.99H9Q8.59 16.99 8.29 16.7Q7.99 16.42 7.99 16.01V9Q7.99 8.59 8.29 8.29Q8.59 7.99 9 7.99ZM15 9H9V16.01H15ZM19.01 10.01V15L16.51 12.5ZM4.99 10.01 7.51 12.5 4.99 15Z";
+    case RecordCam: return "M12.5 4.99Q10.46 4.99 8.71 6.02Q7.01 7.01 6.02 8.71Q4.99 10.46 4.99 12.5Q4.99 14.54 6.02 16.3Q7.01 17.98 8.71 18.98Q10.46 19.99 12.5 19.99Q14.54 19.99 16.3 18.98Q17.98 17.98 18.98 16.3Q19.99 14.54 19.99 12.5Q19.99 10.46 18.98 8.71Q17.98 7.01 16.3 6.02Q14.54 4.99 12.5 4.99ZM12.5 19.01Q10.73 19.01 9.24 18.13Q7.75 17.26 6.88 15.76Q6 14.26 6 12.49Q6 10.73 6.88 9.24Q7.75 7.75 9.24 6.88Q10.73 6 12.49 6Q14.26 6 15.76 6.88Q17.26 7.75 18.13 9.24Q19.01 10.73 19.01 12.49Q19.01 14.26 18.13 15.76Q17.26 17.26 15.76 18.13Q14.26 19.01 12.5 19.01ZM12.5 9Q11.54 9 10.74 9.47Q9.94 9.94 9.47 10.74Q9 11.54 9 12.49Q9 13.44 9.47 14.24Q9.94 15.05 10.74 15.53Q11.54 16.01 12.49 16.01Q13.44 16.01 14.24 15.53Q15.05 15.05 15.53 14.24Q16.01 13.44 16.01 12.49Q16.01 11.54 15.53 10.74Q15.05 9.94 14.24 9.47Q13.44 9 12.5 9Z";
+    case Expand: return "M16.39 6.62 15.1 5.35Q15.05 5.28 15.05 5.2Q15.05 5.11 15.11 5.05Q15.17 4.99 15.24 4.99H19.01V8.76Q19.01 8.83 18.95 8.89Q18.89 8.95 18.8 8.95Q18.72 8.95 18.65 8.9L17.23 7.49L14.86 9.86Q14.71 10.01 14.51 10.01Q14.3 10.01 14.16 9.86Q14.02 9.72 14.02 9.5Q14.02 9.29 14.16 9.14L16.39 6.91Q16.44 6.86 16.44 6.78Q16.44 6.7 16.39 6.62ZM7.46 6.77 9.84 9.14Q9.98 9.29 9.98 9.5Q9.98 9.72 9.84 9.86Q9.7 10.01 9.49 10.01Q9.29 10.01 9.14 9.86L6.77 7.49L5.35 8.9Q5.28 8.95 5.2 8.95Q5.11 8.95 5.05 8.89Q4.99 8.83 4.99 8.76V4.99H8.76Q8.83 4.99 8.89 5.05Q8.95 5.11 8.95 5.2Q8.95 5.28 8.9 5.35ZM14.16 14.86Q14.02 14.71 14.02 14.51Q14.02 14.3 14.16 14.15Q14.3 13.99 14.51 13.99Q14.71 13.99 14.86 14.14L17.23 16.51L18.65 15.1Q18.72 15.05 18.8 15.05Q18.89 15.05 18.95 15.11Q19.01 15.17 19.01 15.24V19.01H15.24Q15.17 19.01 15.11 18.95Q15.05 18.89 15.05 18.8Q15.05 18.72 15.1 18.65L16.54 17.23ZM8.76 19.01H4.99V15.24Q4.99 15.17 5.05 15.11Q5.11 15.05 5.2 15.05Q5.28 15.05 5.35 15.1L6.77 16.51L9.14 14.14Q9.29 13.99 9.49 13.99Q9.7 13.99 9.84 14.15Q9.98 14.3 9.98 14.51Q9.98 14.71 9.84 14.86L7.46 17.23L8.9 18.65Q8.95 18.72 8.95 18.8Q8.95 18.89 8.89 18.95Q8.83 19.01 8.76 19.01Z";
+    case CloseAlt: return "M17.86 17.14Q18 17.28 18 17.5Q18 17.71 17.86 17.86Q17.71 18 17.5 18Q17.28 18 17.14 17.86L12 12.72L6.86 17.86Q6.72 18 6.5 18Q6.29 18 6.14 17.86Q6 17.71 6 17.5Q6 17.28 6.14 17.14L11.28 12L6.14 6.86Q6 6.72 6 6.5Q6 6.29 6.14 6.14Q6.29 6 6.5 6Q6.72 6 6.86 6.14L12 11.28L17.14 6.14Q17.28 6 17.5 6Q17.71 6 17.86 6.14Q18 6.29 18 6.5Q18 6.72 17.86 6.86L12.72 12Z";
+    case Layout1: return "M19.51 4.01Q19.7 4.01 19.85 4.15Q19.99 4.3 19.99 4.49V20.5Q19.99 20.71 19.85 20.86Q19.7 21 19.49 21H19.51H3.5Q3.29 21 3.14 20.86Q3 20.71 3 20.5V4.49Q3 4.3 3.14 4.15Q3.29 4.01 3.5 4.01ZM19.01 4.99H4.01V19.99H19.01ZM17.5 6Q17.71 6 17.86 6.14Q18 6.29 18 6.5V18.5Q18 18.7 17.86 18.85Q17.71 19.01 17.5 19.01H5.5Q5.3 19.01 5.15 18.85Q4.99 18.7 4.99 18.5V6.5Q4.99 6.29 5.15 6.14Q5.3 6 5.5 6ZM16.99 7.01H6V18H16.99Z";
+    case Layout2x2: return "M19.51 4.01Q19.7 4.01 19.85 4.15Q19.99 4.3 19.99 4.49V20.5Q19.99 20.71 19.85 20.86Q19.7 21 19.49 21H19.51H3.5Q3.29 21 3.14 20.86Q3 20.71 3 20.5V4.49Q3 4.3 3.14 4.15Q3.29 4.01 3.5 4.01ZM10.99 13.01H4.01V19.99H10.99ZM19.01 13.01H12V19.99H19.01ZM10.99 4.99H4.01V12H10.99ZM19.01 4.99H12V12H19.01Z";
+    case Layout3x3: return "M19.51 4.01Q19.7 4.01 19.85 4.15Q19.99 4.3 19.99 4.49V20.5Q19.99 20.71 19.85 20.86Q19.7 21 19.49 21H19.51H3.5Q3.29 21 3.14 20.86Q3 20.71 3 20.5V4.49Q3 4.3 3.14 4.15Q3.29 4.01 3.5 4.01ZM7.99 16.01H4.01V19.99H7.99ZM13.99 16.01H9V19.99H13.99ZM19.01 16.01H15V19.99H19.01ZM7.99 10.01H4.01V15H7.99ZM13.99 10.01H9V15H13.99ZM19.01 10.01H15V15H19.01ZM7.99 4.99H4.01V9H7.99ZM13.99 4.99H9V9H13.99ZM19.01 4.99H15V9H19.01Z";
+    case Layout4x4: return "M19.51 4.01Q19.7 4.01 19.85 4.15Q19.99 4.3 19.99 4.49V20.5Q19.99 20.71 19.85 20.86Q19.7 21 19.49 21H19.51H3.5Q3.29 21 3.14 20.86Q3 20.71 3 20.5V4.49Q3 4.3 3.14 4.15Q3.29 4.01 3.5 4.01ZM7.01 16.99H4.01V19.99H7.01ZM10.99 16.99H7.99V19.99H10.99ZM15 16.99H12V19.99H15ZM19.01 16.99H16.01V19.99H19.01ZM7.01 13.01H4.01V16.01H7.01ZM10.99 13.01H7.99V16.01H10.99ZM15 13.01H12V16.01H15ZM19.01 13.01H16.01V16.01H19.01ZM7.01 9H4.01V12H7.01ZM10.99 9H7.99V12H10.99ZM15 9H12V12H15ZM19.01 9H16.01V12H19.01ZM7.01 4.99H4.01V7.99H7.01ZM10.99 4.99H7.99V7.99H10.99ZM15 4.99H12V7.99H15ZM19.01 4.99H16.01V7.99H19.01Z";
+    case Layout1p5: return "M19.51 4.01Q19.68 4.01 19.82 4.12Q19.97 4.22 19.99 4.42V4.49V20.5Q19.99 20.69 19.88 20.82Q19.78 20.95 19.58 21H19.51H3.5Q3.31 21 3.18 20.88Q3.05 20.76 3 20.59V20.5V4.49Q3 4.32 3.12 4.18Q3.24 4.03 3.41 4.01H3.5ZM9 16.01H4.01V19.99H9ZM13.99 16.01H10.01V19.99H13.99ZM19.01 16.01H15V19.99H19.01ZM13.99 4.99H4.01V15H13.99ZM19.01 10.99H15V15H19.01ZM19.01 4.99H15V10.01H19.01Z";
+    case PtzDirUp: return "M12.73 3.4 20.39 17.95Q20.55 18.26 20.45 18.59Q20.34 18.91 20.04 19.08Q19.83 19.17 19.59 19.16Q19.36 19.15 19.17 19.01L12.05 13.99L4.8 19.05Q4.52 19.24 4.18 19.18Q3.84 19.12 3.66 18.84Q3.52 18.66 3.5 18.42Q3.49 18.19 3.59 17.98L11.27 3.4Q11.41 3.09 11.75 2.99Q12.09 2.88 12.4 3.05Q12.49 3.12 12.59 3.2Q12.68 3.28 12.73 3.4Z";
+    case PtzDirDown: return "M12.73 19.59 20.39 5.06Q20.55 4.76 20.45 4.43Q20.34 4.1 20.04 3.94Q19.83 3.82 19.59 3.83Q19.36 3.84 19.17 3.98L12.05 9L4.8 3.96Q4.52 3.75 4.18 3.82Q3.84 3.89 3.66 4.17Q3.52 4.36 3.5 4.59Q3.49 4.83 3.59 5.02L11.27 19.59Q11.41 19.9 11.75 20Q12.09 20.11 12.4 19.95Q12.49 19.9 12.59 19.8Q12.68 19.71 12.73 19.59Z";
+    case PtzDirLeft: return "M3.89 12.23 18.45 19.9Q18.75 20.06 19.08 19.96Q19.41 19.85 19.57 19.55Q19.69 19.34 19.66 19.1Q19.64 18.87 19.5 18.68L14.51 11.55L19.55 4.31Q19.73 4.03 19.68 3.69Q19.62 3.35 19.34 3.14Q19.15 3.02 18.91 3Q18.68 2.98 18.47 3.09L3.89 10.76Q3.59 10.92 3.49 11.25Q3.4 11.58 3.56 11.88Q3.61 12 3.7 12.09Q3.8 12.19 3.89 12.23Z";
+    case PtzDirRight: return "M21.09 10.76 6.56 3.12Q6.26 2.95 5.93 3.06Q5.6 3.16 5.44 3.47Q5.32 3.66 5.33 3.89Q5.34 4.12 5.48 4.34L10.5 11.46L5.46 18.7Q5.25 18.98 5.32 19.32Q5.39 19.66 5.67 19.85Q5.86 19.99 6.09 20Q6.33 20.02 6.52 19.9L21.09 12.23Q21.4 12.07 21.5 11.74Q21.61 11.41 21.45 11.11Q21.4 10.99 21.3 10.91Q21.21 10.83 21.09 10.76Z";
+    case PtzDirUpLeft: return "M9.26 8.72 17.98 11.62Q18.14 11.7 18.21 11.85Q18.28 12 18.23 12.16Q18.21 12.26 18.14 12.32Q18.07 12.38 17.98 12.42L13.97 13.97L12.42 18Q12.35 18.14 12.2 18.21Q12.05 18.28 11.88 18.23Q11.79 18.19 11.73 18.13Q11.67 18.07 11.62 17.98L8.72 9.26Q8.67 9.09 8.75 8.94Q8.84 8.79 9 8.72Q9.05 8.7 9.12 8.7Q9.19 8.7 9.26 8.72Z";
+    case PtzDirUpRight: return "M15.28 9.26 12.38 17.98Q12.3 18.14 12.15 18.21Q12 18.28 11.84 18.23Q11.74 18.21 11.68 18.14Q11.62 18.07 11.58 17.98L10.03 13.97L6 12.42Q5.86 12.35 5.79 12.2Q5.72 12.05 5.77 11.88Q5.81 11.79 5.87 11.73Q5.93 11.67 6.02 11.62L14.74 8.72Q14.91 8.67 15.06 8.75Q15.21 8.84 15.28 9Q15.3 9.05 15.3 9.12Q15.3 9.19 15.28 9.26Z";
+    case PtzDirDownLeft: return "M8.72 14.74 11.62 6.02Q11.7 5.86 11.85 5.79Q12 5.72 12.16 5.77Q12.26 5.79 12.32 5.86Q12.38 5.93 12.42 6.02L13.97 10.03L18 11.58Q18.14 11.65 18.21 11.8Q18.28 11.95 18.23 12.12Q18.19 12.21 18.13 12.27Q18.07 12.33 17.98 12.38L9.26 15.28Q9.09 15.33 8.94 15.25Q8.79 15.16 8.72 15Q8.7 14.95 8.7 14.88Q8.7 14.81 8.72 14.74Z";
+    case PtzDirDownRight: return "M14.74 15.28 6.02 12.38Q5.86 12.3 5.79 12.15Q5.72 12 5.77 11.84Q5.79 11.74 5.86 11.68Q5.93 11.62 6.02 11.58L10.03 10.03L11.58 6Q11.65 5.86 11.8 5.79Q11.95 5.72 12.12 5.77Q12.21 5.81 12.27 5.87Q12.33 5.93 12.38 6.02L15.28 14.74Q15.33 14.91 15.25 15.06Q15.16 15.21 15 15.28Q14.95 15.3 14.88 15.3Q14.81 15.3 14.74 15.28Z";
+    case PtzPreset: return "M15.21 8.6Q15.21 8.6 15.45 7.88Q15.68 7.17 15.96 6.3Q16.24 5.44 16.43 4.71Q16.62 4.01 16.5 4.01Q14.93 4.08 13.99 4.59Q13.05 5.11 12 5.39Q11.18 5.77 9.59 5.33Q7.99 4.9 7.99 4.9L10.9 14.6Q10.9 14.6 12.23 14.06Q13.57 13.52 14.7 13.01Q15.82 12.47 15.93 12.01Q16.03 11.55 16.99 11.39Q17.16 11.39 18.06 11.4Q18.96 11.41 19.1 11.51L15.21 8.6ZM5.6 4.9 5.3 4.99Q5.37 5.16 5.3 5.34Q5.23 5.53 4.99 5.6L9.49 19.71Q9.66 19.62 9.84 19.73Q10.03 19.85 10.1 19.99L10.5 19.9Q10.43 19.76 10.5 19.57Q10.57 19.38 10.8 19.29L6.21 5.2Q6.05 5.27 5.86 5.2Q5.67 5.13 5.6 4.9Z";
+    case PtzCruise: return "M12.49 16.99Q11.67 16.99 10.92 16.77Q10.17 16.55 9.49 16.1L11.6 13.99H6V19.71L8.11 17.51Q9 18.16 10.11 18.53Q11.23 18.89 12.49 18.89Q13.99 18.89 15.33 18.35Q16.64 17.81 17.64 16.86Q18.63 15.91 19.27 14.65Q19.9 13.36 19.99 11.91H18Q17.88 12.98 17.41 13.92Q16.95 14.86 16.22 15.54Q15.49 16.22 14.53 16.62Q13.59 16.99 12.49 16.99ZM7.01 11.51Q7.01 10.38 7.43 9.38Q7.88 8.37 8.62 7.62Q9.38 6.87 10.38 6.45Q11.37 6 12.49 6Q13.71 6 14.78 6.49Q15.84 6.98 16.59 7.8L14.39 10.01H19.99V4.29L18 6.4Q16.95 5.27 15.55 4.64Q14.16 4.01 12.49 4.01Q10.97 4.01 9.61 4.59Q8.23 5.18 7.21 6.21Q6.19 7.24 5.6 8.6Q4.99 9.96 4.99 11.51Q4.99 11.65 4.99 11.75Q4.99 11.86 4.99 12H7.01Q7.01 11.86 7.01 11.75Q7.01 11.65 7.01 11.51ZM10.99 11.51Q10.99 12.09 11.45 12.55Q11.91 13.01 12.49 13.01Q13.1 13.01 13.55 12.55Q13.99 12.09 13.99 11.51Q13.99 10.9 13.55 10.45Q13.1 10.01 12.49 10.01Q11.91 10.01 11.45 10.45Q10.99 10.9 10.99 11.51Z";
+    case PtzTrack: return "M19.99 13.2V6.8L13.71 8.3L16.1 10.2L11.7 14.6L8.6 11.51Q8.37 11.27 8.04 11.27Q7.71 11.27 7.41 11.51L3.21 15.7Q2.98 15.91 2.98 16.24Q2.98 16.57 3.21 16.8Q3.42 17.02 3.76 17.02Q4.1 17.02 4.41 16.8L7.99 13.2L11.11 16.29Q11.25 16.45 11.4 16.48Q11.55 16.5 11.7 16.5Q11.86 16.5 12 16.44Q12.14 16.38 12.3 16.29L17.39 11.2L19.99 13.2Z";
+    case PtzRotate: return "M12.07 18Q12.1 18 12.14 18Q13.78 18 15.14 17.2Q16.51 16.39 17.33 15.01Q18.14 13.63 18.14 12Q18.14 10.9 17.64 9.65Q17.16 8.47 16.44 7.66L14.4 9.72Q14.28 9.84 14.09 9.84Q13.9 9.84 13.76 9.71Q13.63 9.58 13.63 9.41V3H20.09Q20.28 3 20.41 3.12Q20.54 3.24 20.54 3.43Q20.54 3.62 20.42 3.77L18.62 5.66Q19.75 6.89 20.42 8.57Q21.14 10.32 21.14 12Q21.14 14.45 19.92 16.54Q18.72 18.58 16.68 19.78Q14.59 21 12.14 21H12Q9.55 21 7.46 19.78Q5.42 18.58 4.22 16.54Q3 14.45 3 12Q3 10.32 3.72 8.57Q4.39 6.89 5.5 5.66L3.72 3.77Q3.58 3.62 3.59 3.43Q3.6 3.24 3.73 3.12Q3.86 3 4.03 3H10.51V9.41Q10.49 9.58 10.37 9.71Q10.25 9.84 10.06 9.84Q9.86 9.84 9.72 9.72L7.7 7.66Q6.98 8.47 6.5 9.65Q6 10.9 6 12Q6 13.63 6.8 15.01Q7.61 16.39 8.99 17.2Q10.37 18 12 18H12.07Z";
+    case PtzZoomIn: return "M16.99 6V3H16.01V6H13.01V7.01H16.01V10.01H16.99V7.01H19.99V6ZM14.11 15.89Q15 14.69 15 13.01Q15 11.62 14.34 10.48Q13.68 9.34 12.53 8.66Q11.38 7.99 10 7.99Q8.62 7.99 7.48 8.66Q6.34 9.34 5.66 10.48Q4.99 11.62 4.99 13Q4.99 14.38 5.66 15.53Q6.34 16.68 7.48 17.34Q8.62 18 10.01 18Q11.69 18 12.91 17.09L14.59 18.79Q14.76 18.96 15 18.96Q15.24 18.96 15.41 18.79L15.79 18.41Q15.96 18.24 15.96 18Q15.96 17.76 15.79 17.59ZM10.01 16.99Q8.93 16.99 8 16.45Q7.08 15.91 6.54 15Q6 14.09 6 13.01Q6 11.93 6.54 11Q7.08 10.08 8 9.54Q8.93 9 10.01 9Q11.09 9 12 9.54Q12.91 10.08 13.45 11Q13.99 11.93 13.99 13.01Q13.99 14.09 13.45 15Q12.91 15.91 12 16.45Q11.09 16.99 10.01 16.99Z";
+    case PtzZoomOut: return "M14.11 15.89Q15 14.69 15 13.01Q15 11.62 14.34 10.48Q13.68 9.34 12.53 8.66Q11.38 7.99 10 7.99Q8.62 7.99 7.48 8.66Q6.34 9.34 5.66 10.48Q4.99 11.62 4.99 13Q4.99 14.38 5.66 15.53Q6.34 16.68 7.48 17.34Q8.62 18 10.01 18Q11.69 18 12.91 17.09L14.59 18.79Q14.76 18.96 15 18.96Q15.24 18.96 15.41 18.79L15.79 18.41Q15.96 18.24 15.96 18Q15.96 17.76 15.79 17.59ZM10.01 17.09Q8.93 17.09 8 16.56Q7.08 16.03 6.54 15.11Q6 14.18 6 13.1Q6 12.02 6.54 11.1Q7.08 10.18 8 9.64Q8.93 9.1 10.01 9.1Q11.09 9.1 12 9.64Q12.91 10.18 13.45 11.1Q13.99 12.02 13.99 13.1Q13.99 14.18 13.45 15.11Q12.91 16.03 12 16.56Q11.09 17.09 10.01 17.11ZM13.01 6.1V7.1H19.01V6.1Z";
+    default: return nullptr;
+    }
+}
+
+// Parses the subset of SVG path syntax that the font export emits (absolute
+// M/L/H/V/Q/C/Z) into a QPainterPath on the 24-unit design grid.
+QPainterPath parseWebGlyphPath(const char *d)
+{
+    QPainterPath path;
+    path.setFillRule(Qt::WindingFill);
+    if (!d) {
+        return path;
+    }
+    const char *s = d;
+    QPointF cur(0, 0);
+    QPointF start(0, 0);
+    auto skipSep = [&s]() {
+        while (*s == ' ' || *s == ',' || *s == '\n' || *s == '\r' || *s == '\t') {
+            ++s;
+        }
+    };
+    auto number = [&s, &skipSep]() {
+        skipSep();
+        char *end = nullptr;
+        const qreal v = std::strtod(s, &end);
+        s = end;
+        return v;
+    };
+    char cmd = 0;
+    for (;;) {
+        skipSep();
+        if (*s == '\0') {
+            break;
+        }
+        if (*s >= 'A' && *s <= 'Z') {
+            cmd = *s++;
+        }
+        switch (cmd) {
+        case 'M': {
+            const qreal x = number();
+            const qreal y = number();
+            cur = QPointF(x, y);
+            start = cur;
+            path.moveTo(cur);
+            cmd = 'L';      // implicit repeats after M are lineto pairs
+            break;
+        }
+        case 'L': {
+            const qreal x = number();
+            const qreal y = number();
+            cur = QPointF(x, y);
+            path.lineTo(cur);
+            break;
+        }
+        case 'H':
+            cur.setX(number());
+            path.lineTo(cur);
+            break;
+        case 'V':
+            cur.setY(number());
+            path.lineTo(cur);
+            break;
+        case 'Q': {
+            const qreal c1x = number();
+            const qreal c1y = number();
+            const qreal x = number();
+            const qreal y = number();
+            cur = QPointF(x, y);
+            path.quadTo(QPointF(c1x, c1y), cur);
+            break;
+        }
+        case 'C': {
+            const qreal c1x = number();
+            const qreal c1y = number();
+            const qreal c2x = number();
+            const qreal c2y = number();
+            const qreal x = number();
+            const qreal y = number();
+            cur = QPointF(x, y);
+            path.cubicTo(QPointF(c1x, c1y), QPointF(c2x, c2y), cur);
+            break;
+        }
+        case 'Z':
+            path.closeSubpath();
+            cur = start;
+            cmd = 0;
+            break;
+        default:
+            return path;    // unsupported syntax: keep whatever parsed so far
+        }
+    }
+    return path;
+}
+
+QPainterPath webGlyphPath(Glyph g)
+{
+    // Parse once per glyph: refreshFooterIcons() rebuilds every bar icon on
+    // each theme switch.
+    static QHash<int, QPainterPath> cache;
+    const auto it = cache.constFind(int(g));
+    if (it != cache.constEnd()) {
+        return it.value();
+    }
+    const QPainterPath path = parseWebGlyphPath(webGlyphData(g));
+    cache.insert(int(g), path);
+    return path;
+}
+
+} // namespace
+
+
 QPixmap glyph(Glyph g, const QColor &color, int size)
 {
     // Render into real device pixels: at 125%/150% Windows scaling a plain
@@ -539,6 +690,22 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
     QPainterPath dashedPath;
     QVector<QPointF> dots;
     switch (g) {
+    // Web-player glyphs: filled outlines ported from the web icon font
+    // (see webGlyphData); drawn through the same filledPath tail below.
+    case VolumeOn: case VolumeOff: case Magnify: case Snapshot:
+    case Aspect43: case Aspect169: case AspectFit: case AspectFill:
+    case Expand: case RecordCam: case CloseAlt:
+    case Layout1: case Layout2x2: case Layout3x3: case Layout4x4: case Layout1p5:
+        filledPath = webGlyphPath(g);
+        break;
+    // PTZ panel glyphs (web PTZ icon font): solid direction triangles,
+    // rotate hub, zoom magnifiers and the preset/cruise/pattern tab icons.
+    case PtzDirUp: case PtzDirDown: case PtzDirLeft: case PtzDirRight:
+    case PtzDirUpLeft: case PtzDirUpRight: case PtzDirDownLeft: case PtzDirDownRight:
+    case PtzRotate: case PtzZoomIn: case PtzZoomOut:
+    case PtzPreset: case PtzCruise: case PtzTrack:
+        filledPath = webGlyphPath(g);
+        break;
     case User:
         path.addEllipse(QPointF(12, 8), 4, 4);
         path.moveTo(4, 20);
@@ -614,12 +781,6 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
     case Close:
         path.moveTo(6, 6); path.lineTo(18, 18);
         path.moveTo(18, 6); path.lineTo(6, 18);
-        break;
-    case Expand:
-        path.moveTo(4, 9); path.lineTo(4, 4); path.lineTo(9, 4);
-        path.moveTo(20, 9); path.lineTo(20, 4); path.lineTo(15, 4);
-        path.moveTo(4, 15); path.lineTo(4, 20); path.lineTo(9, 20);
-        path.moveTo(20, 15); path.lineTo(20, 20); path.lineTo(15, 20);
         break;
     case Refresh:
         path.arcMoveTo(QRectF(3, 3, 18, 18), 60);
@@ -712,12 +873,6 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
         path.moveTo(11, 11);  path.lineTo(18, 13.5); path.lineTo(15, 15);
         path.lineTo(13.5, 18); path.closeSubpath();
         break;
-    case Magnify:
-        path.addEllipse(QPointF(10.5, 10.5), 6, 6);
-        path.moveTo(15, 15);  path.lineTo(20.5, 20.5);
-        path.moveTo(10.5, 7.8); path.lineTo(10.5, 13.2);
-        path.moveTo(7.8, 10.5); path.lineTo(13.2, 10.5);
-        break;
     case Sparkle:
         // Picture frame with a detail curve + sparkle: image enhancement.
         path.addRoundedRect(QRectF(3, 5, 14, 14), 2, 2);
@@ -754,37 +909,6 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
         path.cubicTo(19.1, 20, 20, 19.1, 20, 18);
         path.lineTo(20, 16);
         break;
-    case Snapshot:
-        // Line camera body + lens + top viewfinder bump, matched to the rest
-        // of the 16 px bar icon set.
-        path.addRoundedRect(QRectF(3, 7, 18, 12.5), 2, 2);
-        path.moveTo(8.5, 7);  path.lineTo(9.5, 4.5);
-        path.lineTo(14.5, 4.5); path.lineTo(15.5, 7);
-        path.addEllipse(QPointF(12, 13), 3.2, 3.2);
-        break;
-    case AspectFit:
-        // Outer frame (dashed, the pane) with an inner filled rect (the
-        // picture fitted inside it): 画面比例 / 自适应.
-        path.moveTo(4, 3); path.lineTo(20, 3); path.moveTo(4, 21); path.lineTo(20, 21);
-        path.moveTo(3, 4); path.lineTo(3, 20); path.moveTo(21, 4); path.lineTo(21, 20);
-        path.addRoundedRect(QRectF(6, 8, 12, 8), 1.5, 1.5);
-        break;
-    case AspectFill:
-        // A frame with arrows pushing out to the edges: 铺满窗口 (stretch).
-        path.addRoundedRect(QRectF(3, 5, 18, 14), 1.5, 1.5);
-        path.moveTo(12, 12); path.lineTo(6.5, 12);
-        path.moveTo(8.5, 10); path.lineTo(6.5, 12); path.lineTo(8.5, 14);
-        path.moveTo(12, 12); path.lineTo(17.5, 12);
-        path.moveTo(15.5, 10); path.lineTo(17.5, 12); path.lineTo(15.5, 14);
-        break;
-    case Aspect169:
-        // A wide 16:9 rectangle (18 x ~10): force 16:9.
-        path.addRoundedRect(QRectF(3, 7, 18, 10), 1.5, 1.5);
-        break;
-    case Aspect43:
-        // A squarer 4:3 rectangle (16 x 12): force 4:3.
-        path.addRoundedRect(QRectF(4, 6, 16, 12), 1.5, 1.5);
-        break;
     case AspectTrigger:
         // Four crop-corner brackets: 画面尺寸 / 比例入口。html 的「实心框+两个
         // 小角标」缩到 16px 会糊成一个方框，故用四角裁切框，小尺寸下仍清晰可辨。
@@ -792,24 +916,6 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
         path.moveTo(20.5, 10); path.lineTo(20.5, 5); path.lineTo(15.5, 5);
         path.moveTo(3.5, 14);  path.lineTo(3.5, 19); path.lineTo(8.5, 19);
         path.moveTo(20.5, 14); path.lineTo(20.5, 19); path.lineTo(15.5, 19);
-        break;
-    case VolumeOn:
-        // Speaker cone + two sound arcs.
-        path.moveTo(3.5, 9.5);  path.lineTo(7.0, 9.5);
-        path.lineTo(11.5, 5.5); path.lineTo(11.5, 18.5);
-        path.lineTo(7.0, 14.5); path.lineTo(3.5, 14.5);
-        path.closeSubpath();
-        path.moveTo(14.8, 9.2);  path.quadTo(17.4, 12.0, 14.8, 14.8);
-        path.moveTo(17.8, 6.4);  path.quadTo(21.6, 12.0, 17.8, 17.6);
-        break;
-    case VolumeOff:
-        // Same cone, muted with a cross instead of the sound arcs.
-        path.moveTo(3.5, 9.5);  path.lineTo(7.0, 9.5);
-        path.lineTo(11.5, 5.5); path.lineTo(11.5, 18.5);
-        path.lineTo(7.0, 14.5); path.lineTo(3.5, 14.5);
-        path.closeSubpath();
-        path.moveTo(15.2, 9.6);  path.lineTo(20.2, 14.6);
-        path.moveTo(20.2, 9.6);  path.lineTo(15.2, 14.6);
         break;
     case SampleFrame:
         // Sample box + centre crosshair: take a training sample.
@@ -850,38 +956,6 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
         path.lineTo(13.0, 8.0);
         path.addEllipse(QPointF(12, 13.8), 5.6, 5.8);
         dots << QPointF(9.9, 12.6) << QPointF(14.1, 12.6) << QPointF(12, 17.0);
-        break;
-    case Layout1:
-        path.addRoundedRect(QRectF(3, 3, 18, 18), 2.5, 2.5);
-        break;
-    case Layout2x2:
-        path.addRoundedRect(QRectF(3, 3, 18, 18), 2, 2);
-        path.moveTo(12, 3);  path.lineTo(12, 21);
-        path.moveTo(3, 12);  path.lineTo(21, 12);
-        break;
-    case Layout3x3:
-        path.addRoundedRect(QRectF(3, 3, 18, 18), 2, 2);
-        path.moveTo(9, 3);   path.lineTo(9, 21);
-        path.moveTo(15, 3);  path.lineTo(15, 21);
-        path.moveTo(3, 9);   path.lineTo(21, 9);
-        path.moveTo(3, 15);  path.lineTo(21, 15);
-        break;
-    case Layout4x4:
-        path.addRoundedRect(QRectF(3, 3, 18, 18), 2, 2);
-        for (int i = 1; i < 4; ++i) {
-            const qreal d = 3.0 + 18.0 * i / 4.0;
-            path.moveTo(d, 3);  path.lineTo(d, 21);
-            path.moveTo(3, d);  path.lineTo(21, d);
-        }
-        break;
-    case Layout1p5:
-        // Big pane = top-left 2x2 of a 3x3; two small panes down the right
-        // column; three small panes across the bottom row.
-        path.addRoundedRect(QRectF(3, 3, 18, 18), 2, 2);
-        path.moveTo(15, 3);  path.lineTo(15, 21);   // big | right column
-        path.moveTo(3, 15);  path.lineTo(21, 15);   // big/right | bottom row
-        path.moveTo(9, 15);  path.lineTo(9, 21);    // bottom row column split
-        path.moveTo(15, 9);  path.lineTo(21, 9);    // right column split
         break;
     case Queue:
         // Repository/rows: stacked horizontal rows with end caps.
@@ -995,17 +1069,6 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
         path.lineTo(20.5, 16.4);
         path.lineTo(14.5, 13.2);
         path.closeSubpath();
-        break;
-    case RecordCam:
-        // Camcorder body + lens triangle, with a filled record dot inside:
-        // the standard "record this stream" pictogram.
-        path.addRoundedRect(QRectF(3, 7, 11.5, 10), 2, 2);
-        path.moveTo(14.5, 10.8);
-        path.lineTo(20.5, 7.6);
-        path.lineTo(20.5, 16.4);
-        path.lineTo(14.5, 13.2);
-        path.closeSubpath();
-        dots << QPointF(8.75, 12);
         break;
     case RecordStop:
         // Filled rounded square: the universal "stop / recording" mark.
