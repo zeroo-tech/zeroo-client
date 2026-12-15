@@ -4,6 +4,7 @@
 #include "ui/theme.h"
 
 #include <QHBoxLayout>
+#include <QFrame>
 #include <QLabel>
 #include <QListWidget>
 #include <QSlider>
@@ -79,14 +80,40 @@ PtzPanel::PtzPanel(QWidget *parent)
     joyRow->addStretch(1);
     bv->addLayout(joyRow);
 
-    // Zoom row (magnifier discs): press-and-hold to zoom, release to stop.
+    // Zoom row: web-style pill with two glyph buttons (shrink | amplify),
+    // press-and-hold to zoom, release to stop.
     m_zoomHost = new QWidget(body);
     auto *zh = new QHBoxLayout(m_zoomHost);
     zh->setContentsMargins(0, 0, 0, 0);
-    zh->setSpacing(10);
     zh->addStretch(1);
-    zh->addWidget(makeDirButton(m_zoomHost, icons::ptzZoom(true, ic),  T::ZoomIn,  tr("放大")));
-    zh->addWidget(makeDirButton(m_zoomHost, icons::ptzZoom(false, ic), T::ZoomOut, tr("缩小")));
+
+    auto *pill = new QFrame(m_zoomHost);
+    pill->setObjectName(QStringLiteral("PtzPill"));
+    pill->setFixedHeight(30);
+    auto *pl = new QHBoxLayout(pill);
+    pl->setContentsMargins(2, 2, 2, 2);
+    pl->setSpacing(0);
+    auto makePillBtn = [this, pill, ic](icons::Glyph g, PtzCommand::Type type,
+                                        const QString &tip) {
+        auto *b = new QToolButton(pill);
+        b->setObjectName(QStringLiteral("PtzPillBtn"));
+        b->setIcon(QIcon(icons::glyph(g, ic, 22)));
+        b->setIconSize(QSize(22, 22));
+        b->setFixedSize(26, 26);
+        b->setToolTip(tip);
+        b->setCursor(Qt::PointingHandCursor);
+        b->setAutoRepeat(false);
+        connect(b, &QToolButton::pressed, this, [this, type]() { emitDir(type); });
+        connect(b, &QToolButton::released, this, [this]() { emitDir(T::Stop); });
+        return b;
+    };
+    pl->addWidget(makePillBtn(icons::PtzZoomOut, T::ZoomOut, tr("缩小")));
+    auto *pillSep = new QFrame(pill);
+    pillSep->setObjectName(QStringLiteral("PtzPillSep"));
+    pillSep->setFixedSize(1, 18);
+    pl->addWidget(pillSep, 0, Qt::AlignVCenter);
+    pl->addWidget(makePillBtn(icons::PtzZoomIn, T::ZoomIn, tr("放大")));
+    zh->addWidget(pill);
     zh->addStretch(1);
     bv->addWidget(m_zoomHost);
 
@@ -95,9 +122,6 @@ PtzPanel::PtzPanel(QWidget *parent)
     auto *sv = new QVBoxLayout(m_speedHost);
     sv->setContentsMargins(0, 0, 0, 0);
     sv->setSpacing(6);
-    auto *speedTitle = new QLabel(tr("云台速度"), m_speedHost);
-    speedTitle->setObjectName(QStringLiteral("SectionTitle"));
-    sv->addWidget(speedTitle);
     m_speedSlider = new QSlider(Qt::Horizontal, m_speedHost);
     m_speedSlider->setRange(1, 10);
     m_speedSlider->setValue(m_baseSpeed);
@@ -108,18 +132,35 @@ PtzPanel::PtzPanel(QWidget *parent)
         m_speedValue->setText(tr("%1 级").arg(v));
     });
     auto *speedRow = new QHBoxLayout();
-    speedRow->addWidget(m_speedSlider, 1);
-    speedRow->addWidget(m_speedValue);
+    auto *speedCol = new QVBoxLayout();
+    speedCol->setContentsMargins(0, 0, 0, 0);
+    speedCol->setSpacing(6);
+    speedCol->addWidget(m_speedSlider);
+    auto *speedHints = new QHBoxLayout();
+    speedHints->setContentsMargins(0, 0, 0, 0);
+    auto *slowLab = new QLabel(tr("慢"), m_speedHost);
+    slowLab->setObjectName(QStringLiteral("PtzSpeedHint"));
+    auto *fastLab = new QLabel(tr("快"), m_speedHost);
+    fastLab->setObjectName(QStringLiteral("PtzSpeedHint"));
+    speedHints->addWidget(slowLab);
+    speedHints->addStretch(1);
+    speedHints->addWidget(fastLab);
+    speedCol->addLayout(speedHints);
+    speedRow->addLayout(speedCol, 1);
+    speedRow->addWidget(m_speedValue, 0, Qt::AlignTop);
     sv->addLayout(speedRow);
     bv->addWidget(m_speedHost);
 
     // ================= Tabs: 预置位 / 巡航 / 守望 =================
     auto *tabBar = new QTabBar(body);
     tabBar->setObjectName(QStringLiteral("PtzTabs"));
-    tabBar->addTab(tr("预置位"));
-    tabBar->addTab(tr("巡航"));
-    tabBar->addTab(tr("守望"));
-    tabBar->setExpanding(false);
+    tabBar->setIconSize(QSize(16, 16));
+    tabBar->setExpanding(true);
+    tabBar->setUsesScrollButtons(false);
+    tabBar->setElideMode(Qt::ElideNone);
+    tabBar->addTab(QIcon(icons::glyph(icons::PtzPreset, ic, 16)), tr("预置位"));
+    tabBar->addTab(QIcon(icons::glyph(icons::PtzCruise, ic, 16)), tr("巡航"));
+    tabBar->addTab(QIcon(icons::glyph(icons::PtzTrack, ic, 16)), tr("守望"));
     bv->addWidget(tabBar);
 
     m_tabs = new QStackedWidget(body);
