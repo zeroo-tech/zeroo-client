@@ -785,6 +785,14 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
         // A squarer 4:3 rectangle (16 x 12): force 4:3.
         path.addRoundedRect(QRectF(4, 6, 16, 12), 1.5, 1.5);
         break;
+    case AspectTrigger:
+        // Four crop-corner brackets: 画面尺寸 / 比例入口。html 的「实心框+两个
+        // 小角标」缩到 16px 会糊成一个方框，故用四角裁切框，小尺寸下仍清晰可辨。
+        path.moveTo(3.5, 10);  path.lineTo(3.5, 5);  path.lineTo(8.5, 5);
+        path.moveTo(20.5, 10); path.lineTo(20.5, 5); path.lineTo(15.5, 5);
+        path.moveTo(3.5, 14);  path.lineTo(3.5, 19); path.lineTo(8.5, 19);
+        path.moveTo(20.5, 14); path.lineTo(20.5, 19); path.lineTo(15.5, 19);
+        break;
     case VolumeOn:
         // Speaker cone + two sound arcs.
         path.moveTo(3.5, 9.5);  path.lineTo(7.0, 9.5);
@@ -986,6 +994,31 @@ QPixmap glyph(Glyph g, const QColor &color, int size)
         path.lineTo(20.5, 7.6);
         path.lineTo(20.5, 16.4);
         path.lineTo(14.5, 13.2);
+        path.closeSubpath();
+        break;
+    case RecordCam:
+        // Camcorder body + lens triangle, with a filled record dot inside:
+        // the standard "record this stream" pictogram.
+        path.addRoundedRect(QRectF(3, 7, 11.5, 10), 2, 2);
+        path.moveTo(14.5, 10.8);
+        path.lineTo(20.5, 7.6);
+        path.lineTo(20.5, 16.4);
+        path.lineTo(14.5, 13.2);
+        path.closeSubpath();
+        dots << QPointF(8.75, 12);
+        break;
+    case RecordStop:
+        // Filled rounded square: the universal "stop / recording" mark.
+        filledPath.addRoundedRect(QRectF(7, 7, 10, 10), 2.2, 2.2);
+        break;
+    case GlobalRecord:
+        // A second pane offset behind the camera: multi-channel recording.
+        path.addRoundedRect(QRectF(9.5, 3, 11, 8), 1.5, 1.5);
+        path.addRoundedRect(QRectF(3, 8.5, 11.5, 10), 2, 2);
+        path.moveTo(14.5, 12.3);
+        path.lineTo(20.5, 9.1);
+        path.lineTo(20.5, 18.9);
+        path.lineTo(14.5, 15.7);
         path.closeSubpath();
         break;
     }

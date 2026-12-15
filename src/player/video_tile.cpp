@@ -66,16 +66,28 @@ QIcon themedBarGlyph(icons::Glyph g, bool danger = false, int size = 18)
     return ic;
 }
 
-// 画面尺寸各档对应的图标。
-icons::Glyph ratioGlyph(AspectMode m)
+// 录制按钮图标：常态摄像机（灰），悬停品牌色，录制中为红色停止方块。
+QIcon recordBarIcon()
 {
-    switch (m) {
-    case AspectMode::Ratio43:  return icons::Aspect43;
-    case AspectMode::Ratio169: return icons::Aspect169;
-    case AspectMode::Stretch:  return icons::AspectFill;
-    case AspectMode::Fit:
-    default:                   return icons::AspectFit;
-    }
+    const ThemeTokens &t = ThemeManager::instance().tokens();
+    QIcon ic;
+    ic.addPixmap(icons::glyph(icons::RecordCam, t.text2, 16), QIcon::Normal, QIcon::Off);
+    ic.addPixmap(icons::glyph(icons::RecordCam, t.accent, 16), QIcon::Active, QIcon::Off);
+    ic.addPixmap(icons::glyph(icons::RecordStop, t.danger, 16), QIcon::Normal, QIcon::On);
+    ic.addPixmap(icons::glyph(icons::RecordStop, t.danger, 16), QIcon::Active, QIcon::On);
+    return ic;
+}
+
+// 画面尺寸弹出项的图标：常态灰、悬停品牌色、选中（checked）转强调红，呼应顶部红底高亮。
+QIcon aspectPopupIcon(icons::Glyph g)
+{
+    const ThemeTokens &t = ThemeManager::instance().tokens();
+    QIcon ic;
+    ic.addPixmap(icons::glyph(g, t.text2, 18), QIcon::Normal, QIcon::Off);
+    ic.addPixmap(icons::glyph(g, t.accent, 18), QIcon::Active, QIcon::Off);
+    ic.addPixmap(icons::glyph(g, t.danger, 18), QIcon::Normal, QIcon::On);
+    ic.addPixmap(icons::glyph(g, t.danger, 18), QIcon::Active, QIcon::On);
+    return ic;
 }
 
 // 画面尺寸弹出面板：圆角浮层 + 底部指向触发按钮的小箭头。
@@ -1063,14 +1075,15 @@ void VideoTile::buildControlBar()
     connect(m_snapBtn, &QToolButton::clicked, this, &VideoTile::takeSnapshot);
 
     // ---- 录制：点一下开始录这一路、再点停止（libmpv stream-record 无损 remux → mp4）----
+    // 图标态：常态摄像机 → 录制中红色停止块（靠 QIcon::On + QSS 浅红底表达）。
     m_recBtn = makeBtn(tr("录制"));
     m_recBtn->setCheckable(true);
-    m_recBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    m_recBtn->setToolButtonStyle(Qt::ToolButtonIconOnly);
     m_recBtn->setFixedSize(26, 26);
-    m_recBtn->setText(QStringLiteral("●"));
+    m_recBtn->setIconSize(QSize(16, 16));
+    m_recBtn->setProperty("role", QStringLiteral("record"));
+    m_recBtn->setIcon(recordBarIcon());
     m_recBtn->setToolTip(tr("开始 / 停止录制"));
-    m_recBtn->setStyleSheet(
-        QStringLiteral("QToolButton#BarBtn{color:#e5484d;font-size:15px;font-weight:700;}"));
     connect(m_recBtn, &QToolButton::clicked, this, &VideoTile::toggleRecording);
 
     // ---- 画面尺寸：单按钮显示当前模式图标，点击弹出图标面板 ----
@@ -1111,7 +1124,8 @@ void VideoTile::buildControlBar()
         b->setToolButtonStyle(Qt::ToolButtonIconOnly);
         b->setToolTip(QString::fromUtf8(item.label));
         b->setProperty("zGlyph", int(item.glyph));
-        b->setIcon(themedBarGlyph(item.glyph, false, 18));
+        b->setProperty("zAspect", true);
+        b->setIcon(aspectPopupIcon(item.glyph));
         b->setIconSize(QSize(18, 18));
         b->setFixedSize(30, 30);
         m_ratioGroup->addButton(b, int(item.mode));
@@ -1274,6 +1288,9 @@ void VideoTile::refreshFooterIcons()
             }
         }
     }
+    if (m_recBtn) {
+        m_recBtn->setIcon(recordBarIcon());
+    }
     updateMuteUi();
     updateTransportUi();
 }
@@ -1301,13 +1318,13 @@ void VideoTile::setAspectMode(zp::AspectMode mode)
     updateRatioTrigger();   // 触发按钮图标跟随当前模式
 }
 
-// 触发按钮：图标 = 当前模式的图标，悬停提示「画面尺寸」。
+// 触发按钮：固定使用「画面尺寸」入口图标（框 + 角标），点击弹出四档面板。
 void VideoTile::updateRatioTrigger()
 {
     if (!m_ratioBtn) {
         return;
     }
-    const icons::Glyph g = ratioGlyph(m_aspectMode);
+    const icons::Glyph g = icons::AspectTrigger;
     m_ratioBtn->setProperty("zGlyph", int(g));
     m_ratioBtn->setIcon(themedBarGlyph(g, false, 16));
     m_ratioBtn->setToolTip(tr("画面尺寸"));

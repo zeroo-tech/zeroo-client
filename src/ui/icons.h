@@ -60,6 +60,7 @@ enum Glyph {
     AspectFill,  // frame + outward arrows: 铺满窗口
     Aspect169,   // wide 16:9 rectangle: 16:9
     Aspect43,    // squarer 4:3 rectangle: 4:3
+    AspectTrigger, // frame + corner ticks: 画面尺寸（工具栏入口）
     Person,      // head + shoulders: 检查目标·人
     Car,         // car silhouette: 检查目标·车
     Dog,         // dog head with floppy ears: 检查目标·狗
@@ -83,7 +84,10 @@ enum Glyph {
     Tune,        // three sliders: 设置（非齿轮）
     Brain,       // brain + magnifier: AI 标注与训练（细线）
     Clock,       // circle + hands: 录像回放
-    VideoCam     // video camera: 实时预览
+    VideoCam,    // video camera: 实时预览
+    RecordCam,   // camera + record dot: 单路录制
+    RecordStop,  // filled stop square: 录制中/停止
+    GlobalRecord // stacked cameras: 全局多路录制
 };
 QPixmap glyph(Glyph g, const QColor &color, int size = 18);
 

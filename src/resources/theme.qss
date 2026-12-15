@@ -329,6 +329,13 @@ QToolButton#FooterBtn {
 }
 QToolButton#FooterBtn:hover { background: %bgHover%; color: %text%; }
 QToolButton#FooterBtn[role="close"]:hover { background: %danger%; border-color: %danger%; color: #FFFFFF; }
+/* 全局录制：常态与「全局抓拍」一致，录制中转为警示红 + 浅红底（仿 iVMS） */
+QToolButton#FooterBtn[role="record"]:checked {
+    color: %danger%;
+    background: %dangerSoft%;
+    border-color: %danger%;
+}
+QToolButton#FooterBtn[role="record"]:checked:hover { background: %dangerSoft%; color: %danger%; }
 
 QToolButton#PlayRound {
     background: %accent%;
@@ -768,6 +775,11 @@ QWidget#TileBar QToolButton#BarBtn:checked {
     background: %slotActiveBg%;
     border: 1px solid %accent%;
 }
+/* 单路录制：录制中（checked）改为警示红 + 浅红底，区别于普通开关 */
+QWidget#TileBar QToolButton#BarBtn[role="record"]:checked {
+    background: %dangerSoft%;
+    border: 1px solid %danger%;
+}
 QWidget#TileBar QToolButton#BarBtn:disabled { color: %muted%; }
 QWidget#TileBar QToolButton#BarBtn[role="close"]:hover {
     background: %dangerSoft%;
@@ -804,9 +816,9 @@ QFrame#RatioPopup QToolButton#BarBtn {
 }
 QFrame#RatioPopup QToolButton#BarBtn:hover { background: %accentSoft%; }
 QFrame#RatioPopup QToolButton#BarBtn:checked {
-    color: %accentText%;
-    background: %accentSoft%;
-    border: 1px solid %accent%;
+    color: %danger%;
+    background: %dangerSoft%;
+    border: 1px solid %danger%;
 }
 
 QSlider#BarSeek { background: transparent; }

@@ -560,14 +560,26 @@ void PlayerWindow::buildUi()
         m_globalSnapBtn = mkFooter(icons::Snapshot, tr("全局抓拍"), nullptr);
         connect(m_globalSnapBtn, &QToolButton::clicked, this, &PlayerWindow::onGlobalSnapshot);
 
-        // 录制：点一下开始录当前选中通道，再点停止（无损 remux → mp4）。
+        // 全局录制：样式与「全局抓拍」一致（图标 + 文字），录制中才转警示红。
         m_recordBtn = new QToolButton(liveBottom);
         m_recordBtn->setObjectName(QStringLiteral("FooterBtn"));
-        m_recordBtn->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        m_recordBtn->setProperty("role", QStringLiteral("record"));
+        m_recordBtn->setText(tr("全局录制"));
+        m_recordBtn->setIconSize(QSize(14, 14));
+        m_recordBtn->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         m_recordBtn->setCursor(Qt::PointingHandCursor);
         m_recordBtn->setCheckable(true);
-        m_recordBtn->setText(tr("● 录制"));
-        m_recordBtn->setStyleSheet(QStringLiteral("QToolButton{color:#e5484d;font-weight:600;}"));
+        auto refreshRec = [this]() {
+            const ThemeTokens &t = ThemeManager::instance().tokens();
+            QIcon ic;
+            ic.addPixmap(icons::glyph(icons::GlobalRecord, t.text2, 14), QIcon::Normal, QIcon::Off);
+            ic.addPixmap(icons::glyph(icons::GlobalRecord, t.accent, 14), QIcon::Active, QIcon::Off);
+            ic.addPixmap(icons::glyph(icons::GlobalRecord, t.danger, 14), QIcon::Normal, QIcon::On);
+            ic.addPixmap(icons::glyph(icons::GlobalRecord, t.danger, 14), QIcon::Active, QIcon::On);
+            if (m_recordBtn) m_recordBtn->setIcon(ic);
+        };
+        refreshRec();
+        connect(&ThemeManager::instance(), &ThemeManager::themeChanged, m_recordBtn, refreshRec);
         connect(m_recordBtn, &QToolButton::clicked, this, &PlayerWindow::toggleRecord);
         lo->addWidget(m_recordBtn);
 
@@ -1859,39 +1871,46 @@ void PlayerWindow::onGlobalSnapshot()
 
 void PlayerWindow::toggleRecord()
 {
-    // 录制：对当前选中通道切换 开始/停止（libmpv stream-record 无损 remux → mp4）。
-    VideoTile *tile = m_grid ? m_grid->activeTile() : nullptr;
-    IMediaPlayer *p = tile ? tile->player() : nullptr;
-    if (!p) {
-        toastInfo(tr("请先选择一路通道再录制"));
+    if (!m_grid) {
         if (m_recordBtn) m_recordBtn->setChecked(false);
         return;
     }
-    if (p->isRecording()) {
-        p->stopRecording();
+
+    // 全局录制：对当前所有正在播放的窗格一起 开始/停止 录制
+    // （libmpv stream-record 无损 remux → mp4，每路各自一个文件）。
+    const QVector<VideoTile *> &tiles = m_grid->tiles();
+
+    bool anyRecording = false;
+    for (VideoTile *t : tiles) {
+        if (t && t->isRecording()) { anyRecording = true; break; }
+    }
+
+    if (anyRecording) {
+        int stopped = 0;
+        for (VideoTile *t : tiles) {
+            if (t && t->isRecording()) { t->stopRecording(); ++stopped; }
+        }
         if (m_recordBtn) {
             m_recordBtn->setChecked(false);
-            m_recordBtn->setText(tr("● 录制"));
+            m_recordBtn->setText(tr("全局录制"));
         }
-        toastInfo(tr("已停止录制"));
+        toastInfo(tr("已停止 %1 路录制").arg(stopped));
         return;
     }
-    QString dir = AppConfig::instance().recordDir();
-    if (dir.isEmpty()) {
-        dir = QDir(QCoreApplication::applicationDirPath()).filePath(QStringLiteral("records"));
+
+    int started = 0;
+    for (VideoTile *t : tiles) {
+        if (t && t->startRecording()) { ++started; }
     }
-    QDir().mkpath(dir);
-    const QString ts = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
-    const QString file = QDir(dir).filePath(QStringLiteral("rec_%1.mp4").arg(ts));
-    if (p->startRecording(file)) {
+    if (started > 0) {
         if (m_recordBtn) {
             m_recordBtn->setChecked(true);
-            m_recordBtn->setText(tr("■ 停止"));
+            m_recordBtn->setText(tr("停止全局录制"));
         }
-        toastInfo(tr("开始录制：%1").arg(file));
+        toastInfo(tr("已开始 %1 路录制").arg(started));
     } else {
         if (m_recordBtn) m_recordBtn->setChecked(false);
-        toastError(tr("该通道暂不支持录制"));
+        toastError(tr("没有可录制的通道（请先打开并确保画面在播放）"));
     }
 }
 
