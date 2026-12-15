@@ -34,10 +34,19 @@ public:
     int     watermarkOpacity() const;     // 0..100
     QString watermarkPosition() const;    // top-left / top-right / bottom-left / bottom-right
 
+    // [stream]  RTSP 传输方式
+    // udp（默认）/ tcp。默认坚持 UDP，是为了让丢包类问题继续暴露出来；
+    // 个别网络环境实在不可用时再改成 tcp。
+    QString rtspTransport() const;
+
     // [record]  MP4 录制
     bool    recordEnabled() const;
     QString recordDir() const;            // 空=exe 目录下 records
     bool    recordUseRemux() const;       // true=无损 remux（快、无水印）；false=重编码（烧水印）
+    // 录制烧水印：true 时录制交给 ffmpeg 重编码并在画面叠水印（use_remux 被忽略）。
+    bool    recordBurnWatermark() const;
+    // ffmpeg 可执行文件路径；空=exe 目录下 ffmpeg.exe，再退回系统 PATH。
+    QString recordFfmpegPath() const;
 
 private:
     AppConfig();
