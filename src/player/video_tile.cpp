@@ -225,9 +225,10 @@ private:
     QString m_label;
 };
 
-// 屏显水印：盖在画面之上、斜放的半透明文字（用户名 / 本机 IP）。
+// 屏显水印：盖在画面之上、斜放并平铺满屏的半透明文字（用户名 / 本机 IP）。
 // 用 Qt 直接绘制，绕开 mpv 的 ass/osd 渲染（精简版 mpv 未带 libass，
 // ass-events 会退化成把 "Dialogue:..." 当纯文本显示）。
+// 图样由 zp::watermark::overlayImage() 统一生成，录制烧水印复用同一张图。
 class WatermarkOverlay : public QWidget {
 public:
     explicit WatermarkOverlay(QWidget *parent) : QWidget(parent) {
@@ -238,46 +239,20 @@ public:
 
 protected:
     void paintEvent(QPaintEvent *) override {
-        const QString t = zp::watermark::text();
-        if (t.isEmpty()) {
+        if (m_cache.isNull() || m_cacheSize != size()) {
+            m_cache = zp::watermark::overlayImage(size());
+            m_cacheSize = size();
+        }
+        if (m_cache.isNull()) {
             return;
         }
-        const int opacity = qBound(0, zp::AppConfig::instance().watermarkOpacity(), 100);
-        if (opacity <= 0) {
-            return;
-        }
-        const int alpha = opacity * 255 / 100;
-
         QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing, true);
-        p.setRenderHint(QPainter::TextAntialiasing, true);
-
-        QFont f = font();
-        const int px = qBound(14, qMin(width(), height()) / 9, 64);
-        f.setPixelSize(px);
-        f.setBold(true);
-        p.setFont(f);
-
-        const QStringList lines = t.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        QFontMetrics fm(f);
-        const int lineH = fm.height();
-        const int totalH = lineH * lines.size();
-
-        p.translate(width() / 2.0, height() / 2.0);
-        p.rotate(-30.0);  // 斜放（行业通用）
-
-        int y = -totalH / 2 + fm.ascent();
-        for (const QString &line : lines) {
-            const int w = fm.horizontalAdvance(line);
-            p.setPen(QColor(0, 0, 0, alpha / 2));  // 阴影，增强可读性
-            p.drawText(QRectF(-w / 2.0 + 1.0, y + 1.0, w, lineH),
-                       Qt::AlignHCenter | Qt::AlignTop, line);
-            p.setPen(QColor(255, 255, 255, alpha));
-            p.drawText(QRectF(-w / 2.0, y, w, lineH),
-                       Qt::AlignHCenter | Qt::AlignTop, line);
-            y += lineH;
-        }
+        p.drawImage(0, 0, m_cache);
     }
+
+private:
+    QImage m_cache;
+    QSize m_cacheSize;
 };
 } // namespace
 

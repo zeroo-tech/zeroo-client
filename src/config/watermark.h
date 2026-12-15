@@ -1,6 +1,8 @@
 #ifndef ZP_WATERMARK_H
 #define ZP_WATERMARK_H
 
+#include <QImage>
+#include <QSize>
 #include <QString>
 
 namespace zp {
@@ -15,6 +17,11 @@ QString text();
 
 // 供 mpv osd-overlay 使用的单条 ASS Dialogue 事件；关闭/空时返回空串。
 QString assDialogue();
+
+// 给定画幅尺寸渲染一张“满屏平铺”的斜放水印图（透明底 ARGB）。
+// 屏显层直接贴图；录制烧水印时把这个 PNG 交给 ffmpeg overlay。
+// 水印关闭 / 内容为空 / 尺寸非法时返回空图。
+QImage overlayImage(const QSize &size);
 
 } // namespace watermark
 } // namespace zp
