@@ -535,9 +535,7 @@ void VideoTile::stop()
     }
     if (m_recBtn) {
         m_recBtn->setChecked(false);
-        m_recBtn->setText(QStringLiteral("●"));
-        m_recBtn->setStyleSheet(QStringLiteral(
-            "QToolButton#BarBtn{color:#e5484d;font-size:15px;font-weight:700;}"));
+        m_recBtn->setToolTip(tr("开始 / 停止录制"));
     }
     m_recordPath.clear();
 }
@@ -637,6 +635,7 @@ void VideoTile::applyVideoSettings(const VideoSettings &settings)
 void VideoTile::takeSnapshot()
 {
     if (!m_player || m_state != Playing) {
+        qWarning() << "[snap] abort: state=" << int(m_state) << "player=" << (void *)m_player;
         emit snapshotTaken(m_channel, QString(), false);
         return;
     }
@@ -649,7 +648,19 @@ void VideoTile::takeSnapshot()
     safe.replace(QRegExp(QStringLiteral("[\\\\/:*?\"<>|\\s]+")), QStringLiteral("_"));
     const QString path = QDir(dir).filePath(
         QStringLiteral("%1_%2.png").arg(safe, stamp));
-    const bool ok = m_player->grabSnapshot(path);
+    // libmpv 渲染 API(vo=libmpv) 下 screenshot-to-file 不可用（mpv 返回 command 错误），
+    // 直接从 GL 画面截帧、用 Qt 的 PNG 编码保存（与 freezeFrame 同一路径）。
+    bool ok = false;
+    if (auto *gl = qobject_cast<QOpenGLWidget *>(m_video)) {
+        const QImage img = gl->grabFramebuffer();
+        if (!img.isNull()) {
+            ok = img.save(path, "PNG");
+        }
+    }
+    if (!ok) {
+        ok = m_player->grabSnapshot(path);   // 兜底（非 GL 后端）
+    }
+    qWarning() << "[snap] path=" << path << "ok=" << ok;
     emit snapshotTaken(m_channel, path, ok);
 }
 
@@ -660,23 +671,27 @@ void VideoTile::requestSnapshot()
 
 void VideoTile::toggleRecording()
 {
-    if (!m_player) {
-        return;
+    if (isRecording()) {
+        stopRecording();
+    } else {
+        startRecording();
     }
+}
 
-    // 正在录 → 停止
+bool VideoTile::isRecording() const
+{
+    return m_player && m_player->isRecording();
+}
+
+bool VideoTile::startRecording()
+{
+    qWarning() << "[rec] toggle: state=" << int(m_state)
+               << "player=" << (void *)m_player;
+    if (!m_player) {
+        return false;
+    }
     if (m_player->isRecording()) {
-        m_player->stopRecording();
-        if (m_recBtn) {
-            m_recBtn->setChecked(false);
-            m_recBtn->setText(QStringLiteral("●"));
-            m_recBtn->setToolTip(tr("开始 / 停止录制"));
-            m_recBtn->setStyleSheet(QStringLiteral(
-                "QToolButton#BarBtn{color:#e5484d;font-size:15px;font-weight:700;}"));
-        }
-        emit statusMessage(m_channel, tr("录制已停止：%1").arg(m_recordPath));
-        m_recordPath.clear();
-        return;
+        return true;
     }
 
     // 未在播放（连接中/失败/停止）不允许开录
@@ -685,16 +700,18 @@ void VideoTile::toggleRecording()
             m_recBtn->setChecked(false);
         }
         emit statusMessage(m_channel, tr("当前画面未在播放，无法录制"));
-        return;
+        return false;
     }
 
     auto &cfg = zp::AppConfig::instance();
+    qWarning() << "[rec] start: state=" << int(m_state)
+               << "enabled=" << cfg.recordEnabled() << "dir=" << cfg.recordDir();
     if (!cfg.recordEnabled()) {
         if (m_recBtn) {
             m_recBtn->setChecked(false);
         }
         emit statusMessage(m_channel, tr("录制功能已在 zclient.ini [record] 中关闭"));
-        return;
+        return false;
     }
 
     QString dir = cfg.recordDir();
@@ -705,24 +722,39 @@ void VideoTile::toggleRecording()
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
     QString safe = m_name.isEmpty() ? m_channel.channelId : m_name;
     safe.replace(QRegExp(QStringLiteral("[\\\\/:*?\"<>|\\s]+")), QStringLiteral("_"));
-    const QString path = QDir(dir).filePath(QStringLiteral("%1_%2.mp4").arg(safe, stamp));
+    // 容器按流编码自动选择：H264/H265+AAC→mp4；G.711 音频等→ts（MP4 不支持 G.711）。
+    const QString ext = m_player->recordFileExtension();
+    const QString path = QDir(dir).filePath(QStringLiteral("%1_%2%3").arg(safe, stamp, ext));
+    qWarning() << "[rec] container" << ext << "(video/audio codec-driven)";
 
     if (!m_player->startRecording(path)) {
         if (m_recBtn) {
             m_recBtn->setChecked(false);
         }
         emit statusMessage(m_channel, tr("录制启动失败"));
-        return;
+        return false;
     }
 
     m_recordPath = path;
     if (m_recBtn) {
         m_recBtn->setChecked(true);
         m_recBtn->setToolTip(tr("停止录制"));
-        // 录制中图标改为方块并且闪烁感：用实心方块提示“停”
-        m_recBtn->setText(QStringLiteral("■"));
     }
     emit statusMessage(m_channel, tr("开始录制：%1").arg(path));
+    return true;
+}
+
+void VideoTile::stopRecording()
+{
+    if (m_player && m_player->isRecording()) {
+        m_player->stopRecording();
+        emit statusMessage(m_channel, tr("录制已停止：%1").arg(m_recordPath));
+    }
+    if (m_recBtn) {
+        m_recBtn->setChecked(false);
+        m_recBtn->setToolTip(tr("开始 / 停止录制"));
+    }
+    m_recordPath.clear();
 }
 
 void VideoTile::showConnecting(const QString &text)

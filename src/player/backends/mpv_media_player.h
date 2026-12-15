@@ -32,6 +32,7 @@ public:
     bool startRecording(const QString &filePath) override;
     void stopRecording() override;
     bool isRecording() const override { return m_recording; }
+    QString recordFileExtension() const override;
     MediaState state() const override { return m_state; }
     QString backendName() const override { return QStringLiteral("libmpv"); }
     // Epoch ms of the last new video frame handed to the renderer (0 = none yet).
@@ -86,6 +87,9 @@ private:
     void onFirstFrameShown();    // called by the Renderer when the first frame is presented
     void updateWatermark();      // push/clear the corner watermark via osd-overlay
     void applyExternalSubtitle(); // sub-add the configured external subtitle file
+    // 录制重编码（烧水印）交给独立 ffmpeg 子进程：拉同一路流 → 叠水印 PNG → 编码 mp4。
+    bool startFfmpegRecording(const QString &filePath, bool burnWatermark);
+    void stopFfmpegRecording();
 
 public:
     // Raw mpv handle, for the Renderer's render-context creation.

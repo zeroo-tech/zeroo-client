@@ -14,6 +14,8 @@
 #include <QMetaObject>
 #include <QByteArray>
 #include <QDebug>
+#include <QImage>
+#include <QProcess>
 #include <QTimer>
 #include <QDateTime>
 #include <QCoreApplication>
@@ -454,6 +456,10 @@ MpvMediaPlayer::MpvMediaPlayer(const QString &logTag, QObject *parent)
 
 MpvMediaPlayer::~MpvMediaPlayer()
 {
+    // 录制中的 ffmpeg 子进程要先收尾（写完 mp4 索引），再拆 mpv。
+    if (m_ffmpeg) {
+        stopFfmpegRecording();
+    }
     // Order matters: mpv_render_context_free() talks to the mpv core, so the
     // render context has to go before the handle is terminated. The widget
     // owns that context, hence the renderer is destroyed first. (Freeing the
@@ -490,6 +496,7 @@ void MpvMediaPlayer::open(const QUrl &url)
     }
     setState(MediaState::Opening);
     m_pendingUrl = url.toString();
+    m_currentUrl = m_pendingUrl;    // 录制（ffmpeg 子进程）需要重新拉同一路流
     if (m_renderer) {
         m_renderer->resetFirstFrame();   // new source: expect a fresh first frame
     }
@@ -536,27 +543,202 @@ void MpvMediaPlayer::updateWatermark()
     mpv_command(m_holder->h, cmd);
 }
 
+QString MpvMediaPlayer::recordFileExtension() const
+{
+    const AppConfig &cfg = AppConfig::instance();
+    // ffmpeg 重编码/烧水印统一输出 H264+AAC 的 mp4。
+    if (cfg.recordBurnWatermark() || !cfg.recordUseRemux()) {
+        return QStringLiteral(".mp4");
+    }
+    // 按当前流的实际编码选容器：
+    //  - MP4 能装：视频 h264/hevc + 音频 aac 或 无音频
+    //  - 其它（如 G.711A/U 的 pcm_alaw/pcm_mulaw，MP4 装不下）→ MPEG-TS
+    auto prop = [this](const char *name) -> QString {
+        if (!m_holder || !m_holder->h) {
+            return QString();
+        }
+        char *c = mpv_get_property_string(m_holder->h, name);
+        if (!c) {
+            return QString();
+        }
+        const QString s = QString::fromUtf8(c).toLower();
+        mpv_free(c);
+        return s;
+    };
+    const QString v = prop("video-codec-name");
+    const QString a = prop("audio-codec-name");
+    const bool g711 = a.startsWith(QLatin1String("pcm_"))
+            && (a.contains(QLatin1String("alaw")) || a.contains(QLatin1String("mulaw")));
+    const bool mp4Video = v.isEmpty() || v == QLatin1String("h264")
+            || v == QLatin1String("hevc") || v == QLatin1String("h265");
+    const bool mp4Audio = a.isEmpty() || a == QLatin1String("aac");
+    if (!g711 && mp4Video && mp4Audio) {
+        return QStringLiteral(".mp4");
+    }
+    return QStringLiteral(".ts");
+}
+
 bool MpvMediaPlayer::startRecording(const QString &filePath)
 {
     if (!m_holder || !m_holder->h || filePath.isEmpty()) {
         return false;
     }
+    if (m_recording) {
+        return true;
+    }
+    // 录制模式：
+    //  - 默认（use_remux=true, 不烧水印）：走 mpv stream-record 无损 remux，
+    //    几乎零 CPU，视频音频原样落盘；
+    //  - 烧水印（burn_watermark=true）或重编码（use_remux=false）：交给独立
+    //    ffmpeg 子进程拉同一路流、叠水印、编码，这样显示链路完全不受影响。
+    const AppConfig &cfg = AppConfig::instance();
+    if (cfg.recordBurnWatermark() || !cfg.recordUseRemux()) {
+        return startFfmpegRecording(filePath, cfg.recordBurnWatermark());
+    }
     // stream-record 是 mpv 的运行时选项：设为路径即开始“重封装”录制 mp4，
     // 设为空串即停止。容器由扩展名决定（.mp4 → mp4 muxer）。
     const QByteArray path = filePath.toUtf8();
-    if (mpv_set_property_string(m_holder->h, "stream-record", path.constData()) < 0) {
+    const int rc = mpv_set_property_string(m_holder->h, "stream-record", path.constData());
+    if (rc < 0) {
+        qWarning() << "[rec] set stream-record failed rc=" << rc << mpv_error_string(rc);
         return false;
     }
+    qWarning() << "[rec] stream-record started ->" << filePath;
     m_recording = true;
     m_recordPath = filePath;
     return true;
 }
 
+bool MpvMediaPlayer::startFfmpegRecording(const QString &filePath, bool burnWatermark)
+{
+    const QString url = m_currentUrl;
+    if (url.isEmpty()) {
+        qWarning().noquote() << "[rec]" << m_logTag << "ffmpeg: no current url";
+        return false;
+    }
+    QString ffmpeg = AppConfig::instance().recordFfmpegPath();
+    if (ffmpeg.isEmpty()) {
+        const QString local = QDir(QCoreApplication::applicationDirPath())
+                                  .filePath(QStringLiteral("ffmpeg.exe"));
+        ffmpeg = QFileInfo::exists(local) ? local : QStringLiteral("ffmpeg");
+    }
+
+    QStringList args;
+    args << QStringLiteral("-hide_banner") << QStringLiteral("-loglevel") << QStringLiteral("warning");
+    if (url.startsWith(QLatin1String("rtsp"), Qt::CaseInsensitive)) {
+        args << QStringLiteral("-rtsp_transport") << AppConfig::instance().rtspTransport();
+    }
+    args << QStringLiteral("-i") << url;
+
+    if (burnWatermark) {
+        // 水印图按流的实际分辨率生成，和屏显水印共用同一份绘制逻辑。
+        int64_t w = 0, h = 0;
+        mpv_get_property(m_holder->h, "width", MPV_FORMAT_INT64, &w);
+        mpv_get_property(m_holder->h, "height", MPV_FORMAT_INT64, &h);
+        const QImage wm = watermark::overlayImage(QSize(int(w), int(h)));
+        if (!wm.isNull()) {
+            m_wmPngPath = QDir(QDir::tempPath())
+                              .filePath(QStringLiteral("zclient_wm_%1.png").arg(m_logTag));
+            if (!wm.save(m_wmPngPath, "PNG")) {
+                m_wmPngPath.clear();
+            }
+        }
+        if (m_wmPngPath.isEmpty()) {
+            qWarning().noquote() << "[rec]" << m_logTag
+                                 << "watermark image unavailable, recording without watermark";
+        } else {
+            args << QStringLiteral("-i") << m_wmPngPath;
+            args << QStringLiteral("-filter_complex")
+                 << QStringLiteral("[1:v]format=rgba[wm];[0:v][wm]overlay=0:0,format=yuv420p[v]");
+            args << QStringLiteral("-map") << QStringLiteral("[v]")
+                 << QStringLiteral("-map") << QStringLiteral("0:a?");
+        }
+    }
+
+    args << QStringLiteral("-c:v") << QStringLiteral("libx264")
+         << QStringLiteral("-preset") << QStringLiteral("veryfast")
+         << QStringLiteral("-crf") << QStringLiteral("23")
+         << QStringLiteral("-c:a") << QStringLiteral("aac")
+         << QStringLiteral("-b:a") << QStringLiteral("64k")
+         << QStringLiteral("-movflags") << QStringLiteral("+faststart")
+         << QStringLiteral("-y") << filePath;
+
+    auto *proc = new QProcess(this);
+    proc->setProcessChannelMode(QProcess::MergedChannels);
+    connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc]() {
+        const QString text = QString::fromLocal8Bit(proc->readAllStandardOutput());
+        const QStringList lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for (const QString &line : lines) {
+            qInfo().noquote() << "[rec:ffmpeg]" << m_logTag << line.trimmed();
+        }
+    });
+    connect(proc, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
+            [this, proc](int code, QProcess::ExitStatus status) {
+                qInfo().noquote() << "[rec:ffmpeg]" << m_logTag << "exited, code" << code
+                                  << "status" << int(status);
+                if (m_ffmpeg == proc) {
+                    m_ffmpeg = nullptr;
+                    m_recording = false;
+                    proc->deleteLater();
+                }
+            });
+    proc->start(ffmpeg, args);
+    if (!proc->waitForStarted(5000)) {
+        qWarning().noquote() << "[rec]" << m_logTag << "ffmpeg could not start:" << ffmpeg;
+        delete proc;
+        if (!m_wmPngPath.isEmpty()) {
+            QFile::remove(m_wmPngPath);
+            m_wmPngPath.clear();
+        }
+        return false;
+    }
+    m_ffmpeg = proc;
+    m_recording = true;
+    m_recordPath = filePath;
+    qInfo().noquote() << "[rec]" << m_logTag << "ffmpeg recording ->" << filePath
+                      << "watermark=" << burnWatermark;
+    return true;
+}
+
+void MpvMediaPlayer::stopFfmpegRecording()
+{
+    if (!m_ffmpeg) {
+        return;
+    }
+    QProcess *proc = m_ffmpeg;
+    m_ffmpeg = nullptr;    // finished 回调据此判断是否还需要清理
+    m_recording = false;
+    // ffmpeg 在 stdin 读到 'q' 时优雅退出，mp4 的索引（moov）才会写完；
+    // 直接 kill 会留下无法播放的残缺文件。
+    proc->write("q\n");
+    proc->closeWriteChannel();
+    if (!proc->waitForFinished(8000)) {
+        qWarning().noquote() << "[rec]" << m_logTag << "ffmpeg did not exit, killing";
+        proc->kill();
+        proc->waitForFinished(2000);
+    }
+    qWarning().noquote() << "[rec]" << m_logTag << "ffmpeg stopped. size="
+                         << (m_recordPath.isEmpty() ? qint64(-1) : QFileInfo(m_recordPath).size())
+                         << "path=" << m_recordPath;
+    proc->deleteLater();
+    if (!m_wmPngPath.isEmpty()) {
+        QFile::remove(m_wmPngPath);
+        m_wmPngPath.clear();
+    }
+}
+
 void MpvMediaPlayer::stopRecording()
 {
+    if (m_ffmpeg) {
+        stopFfmpegRecording();
+        return;
+    }
     if (m_holder && m_holder->h) {
         mpv_set_property_string(m_holder->h, "stream-record", "");
     }
+    qWarning() << "[rec] stopped. size="
+               << (m_recordPath.isEmpty() ? qint64(-1) : QFileInfo(m_recordPath).size())
+               << "path=" << m_recordPath;
     m_recording = false;
 }
 
@@ -641,13 +823,17 @@ void MpvMediaPlayer::setVolume(int volume)
 // or subtitles). Asynchronous — the file appears shortly after this returns.
 bool MpvMediaPlayer::grabSnapshot(const QString &filePath){
     if (!m_holder || !m_holder->h || filePath.isEmpty()) {
+        qWarning() << "[snap] skip: no handle/empty path";
         return false;
     }
     QString local = filePath;
     local.replace(QLatin1Char('\\'), QLatin1Char('/'));
     QByteArray path = local.toUtf8();
     const char *cmd[] = {"screenshot-to-file", path.constData(), "video", nullptr};
-    return mpv_command(m_holder->h, cmd) >= 0;
+    const int rc = mpv_command(m_holder->h, cmd);
+    qWarning() << "[snap] screenshot-to-file rc=" << rc
+               << (rc < 0 ? mpv_error_string(rc) : "ok") << "path=" << local;
+    return rc >= 0;
 }
 
 double MpvMediaPlayer::currentTimePos() const

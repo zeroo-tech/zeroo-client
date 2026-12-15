@@ -47,6 +47,11 @@ public:
     // The engine instance behind this tile.
     IMediaPlayer *player() const { return m_player; }
 
+    // Recording（供窗格按钮与全局录制共用）：成功返回 true 并同步按钮状态。
+    bool startRecording();
+    void stopRecording();
+    bool isRecording() const;
+
     void play(const QUrl &url);
     void stop();
     // Freeze the last painted frame on top of the video (used during a
